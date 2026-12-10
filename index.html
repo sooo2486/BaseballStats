@@ -713,6 +713,39 @@ table.mix td.tname i{display:inline-block; width:4px; height:14px; border-radius
   font-weight:700; white-space:nowrap}
 
 .pazonebox{padding:8px}
+/* 対戦成績 */
+.mupicks{display:flex; flex-wrap:wrap; align-items:flex-end; gap:10px 14px}
+.mupick{display:flex; flex-direction:column; gap:4px; font-size:12px; color:var(--muted)}
+.mupick select{min-width:200px; font-size:14px; padding:6px 8px}
+.muvs{font-family:"Barlow Condensed",sans-serif; font-weight:700; font-size:20px;
+  color:var(--muted); padding:0 4px 4px}
+.muhead{display:flex; flex-wrap:wrap; align-items:center; gap:12px 18px}
+.muwho{display:flex; align-items:center; gap:10px}
+.muwho small{display:block; color:var(--muted); font-size:11.5px}
+.muwho b{font-size:18px}
+.mugrid{display:grid; grid-template-columns:340px minmax(0,1fr); gap:18px; align-items:start}
+.mugrid .pazonebox{max-width:340px}
+.mukey{display:flex; flex-wrap:wrap; gap:6px 14px; margin:8px 2px 4px; font-size:12.5px}
+.mukey span{display:inline-flex; align-items:center; gap:6px}
+.mukey i{width:13px; height:13px; border-radius:99px; border:2px solid #fff;
+  box-shadow:0 0 0 1px var(--line)}
+.mukey i.strike{background:#f5c518}
+.mukey i.ball{background:#2f9e4f}
+.mukey i.hit{background:#1f6fd0}
+.mukey i.inplay{background:#d9463f}
+.mulist{list-style:none; margin:0; padding:0; display:flex; flex-direction:column; gap:4px;
+  max-height:320px; overflow:auto}
+.mulist li{display:grid; grid-template-columns:minmax(0,1fr) auto auto; gap:10px;
+  align-items:center; padding:5px 8px; border:1px solid var(--line-soft); border-radius:7px;
+  cursor:pointer; font-size:12.5px}
+.mulist li:hover{border-color:var(--line)}
+.mulist .muinn{color:var(--muted); white-space:nowrap}
+@media (max-width:760px){
+  .mugrid{grid-template-columns:minmax(0,1fr)}
+  .mugrid .pazonebox{margin:0 auto}
+  .mupick select{min-width:0; width:100%}
+  .mupick{flex:1 1 140px}
+}
 .pazone{display:block; width:100%}
 .pazone .zbox{fill:var(--panel); stroke:var(--text); stroke-width:2.4}
 .pazone .zdash{fill:none; stroke:var(--line); stroke-width:1.4; stroke-dasharray:4 5}
@@ -3047,6 +3080,7 @@ function render(){
     return;
   }
   if(VIEW==="result"){ renderParks(); app.innerHTML=safely(resultView, "試合結果"); return; }
+  if(VIEW==="matchup"){ renderParks(); app.innerHTML=safely(matchupView, "対戦成績"); return; }
   if(VIEW==="standings"){ renderParks(); app.innerHTML=safely(standingsView, "順位表"); return; }
   if(VIEW==="stadium"){
     renderParks();
@@ -3102,7 +3136,7 @@ function render(){
   // 試合は古い順のまま。直近が見えるよう、開いた時点で一番下へ送る
   document.querySelectorAll(".gamescroll").forEach(el=>{ el.scrollTop=el.scrollHeight; });
 }
-const VIEWS=[["top","トップ"],["split","選手成績"],["player","選手統計"],
+const VIEWS=[["top","トップ"],["split","選手成績"],["player","選手統計"],["matchup","対戦成績"],
   ["pawa","パワプロ風能力"],["stats","統計"],["leaderboard","ランキング"],
   ["standings","順位表"],["result","試合"],["stadium","スタジアム"]];
 /** 選手を選んでいないときに出す案内。 */
@@ -3182,7 +3216,8 @@ let PAWA_PLAYER="";
 /** いま見ている画面。 */
 function viewState(){
   return {view:VIEW, player:PLAYER, pawa:PAWA_PLAYER, side:SIDE, game:GAME,
-    pa:PA_AT, paGame:PA_GAME, lb:{side:LB.side, mode:LB.mode, key:LB.key, dir:LB.dir}};
+    pa:PA_AT, paGame:PA_GAME, lb:{side:LB.side, mode:LB.mode, key:LB.key, dir:LB.dir},
+    mu:{bat:MU_BAT, pit:MU_PIT}};
 }
 
 /** その画面に戻す。描き直しはしない。 */
@@ -3190,6 +3225,7 @@ function applyState(at){
   if(!at) return;
   VIEW=at.view; PLAYER=at.player; PAWA_PLAYER=at.pawa; SIDE=at.side;
   GAME=at.game; PA_AT=at.pa; PA_GAME=at.paGame;
+  if(at.mu){ MU_BAT=at.mu.bat||""; MU_PIT=at.mu.pit||""; }
   if(at.lb){ LB.side=at.lb.side; LB.mode=at.lb.mode; LB.key=at.lb.key; LB.dir=at.lb.dir; }
 }
 
@@ -3197,7 +3233,8 @@ function applyState(at){
 function sameState(a, b){
   if(!a || !b) return false;
   return a.view===b.view && a.player===b.player && a.side===b.side
-    && a.game===b.game && a.pa===b.pa;
+    && a.game===b.game && a.pa===b.pa
+    && (a.mu||{}).bat===(b.mu||{}).bat && (a.mu||{}).pit===(b.mu||{}).pit;
 }
 
 /** 画面が変わったら履歴に積む。render の前に呼ぶ。 */
@@ -5392,7 +5429,10 @@ function paCard(row, before, outs, pitches, sides){
  * <p>位置は本塁を通ったときのずれ(plate_x / plate_y)。
  * 左投手は左右を裏返して、打者から見た向きに揃える。
  */
-function paZone(pitches, row, lefty){
+function paZone(pitches, row, lefty, opt){
+  // opt.tone(球, 番号) で色、opt.label=false で番号を消す、opt.r で印の大きさ
+  opt=opt||{};
+  const R=opt.r||15;
   // ストライクゾーンの箱。選手統計の投球位置と同じ寸法。
   const ZW=0.6, ZB=0.5, ZT=1.7;
   // 1 ブロックあたりの大きさを上げて、そのぶん枠の左右を詰める
@@ -5437,17 +5477,18 @@ function paZone(pitches, row, lefty){
     const x=Math.max(-1.35, Math.min(1.35, lefty ? -rawX : rawX));
     const y=Math.max(-0.2, Math.min(2.4, rawY));
     const px=X(x), py=Y(y);
-    const tone=pitchTone(p, i===pitches.length-1, row.result);
+    const tone=opt.tone ? opt.tone(p, i) : pitchTone(p, i===pitches.length-1, row.result);
     const name=String(p.type||"");
     const same=pitchOf(row.pitcher,"pit").filter(r=>String(r.type||"")===name);
     const dir=breakDirection(name, same);
     const up=STRAIGHT.indexOf(name)>=0 || dir==="up";
     if(up){
-      g+=`<circle class="pd ${tone}" cx="${px.toFixed(1)}" cy="${py.toFixed(1)}" r="15"/>`;
+      g+=`<circle class="pd ${tone}" cx="${px.toFixed(1)}" cy="${py.toFixed(1)}" r="${R}"/>`;
     }else{
       const raw=BREAK_DEG[dir]===undefined ? 90 : BREAK_DEG[dir];
-      g+=`<polygon class="pd ${tone}" points="${pitchTip(px, py, 17, lefty ? 180-raw : raw)}"/>`;
+      g+=`<polygon class="pd ${tone}" points="${pitchTip(px, py, R+2, lefty ? 180-raw : raw)}"/>`;
     }
+    if(opt.label===false) return;
     g+=`<text class="pn" x="${px.toFixed(1)}" y="${(py+1).toFixed(1)}"
       text-anchor="middle" dominant-baseline="middle">${i+1}</text>`;
   });
@@ -5472,6 +5513,173 @@ function pitchTip(cx, cy, r, deg){
   const at=(along, side)=>
     (cx + ux*along + vx*side).toFixed(1) + "," + (cy + uy*along + vy*side).toFixed(1);
   return [at(r, 0), at(0, half), at(-back, half), at(-back, -half), at(0, -half)].join(" ");
+}
+
+/* ======================================================== 対戦成績
+   打者と投手を 1 人ずつ選び、その 2 人の対戦だけを見る。
+   成績の表と、すべての球を重ねた投球チャート。
+   球の形と色は試合の打席詳細と同じ。 */
+
+/** 対戦成績で選んでいる打者と投手。 */
+let MU_BAT="", MU_PIT="";
+
+/**
+ * その 2 人の対戦の打席ごとの球。打席詳細と同じ索引から拾う。
+ *
+ * <p>打者・投手はその打席の 1 球目で見る。
+ */
+function matchupPas(batter, pitcher){
+  const out=[];
+  paPitchIndex().forEach(list=>{
+    const first=list[0];
+    if(first && first.batter===batter && first.pitcher===pitcher) out.push(list);
+  });
+  out.sort((a,b)=>{
+    const ga=String(a[0].game||""), gb=String(b[0].game||"");
+    if(ga!==gb) return ga<gb ? -1 : 1;
+    return (Number(a[0].pitch_no)||0)-(Number(b[0].pitch_no)||0);
+  });
+  return out;
+}
+
+/** 名前ごとの打席数。選ぶ欄で、対戦したことのある相手を上に出すのに使う。 */
+function matchupCounts(rows, key){
+  const out=new Map();
+  rows.forEach(r=>{
+    const n=String(r[key]||"");
+    if(n) out.set(n, (out.get(n)||0)+1);
+  });
+  return out;
+}
+
+/** 選ぶ欄。対戦した相手を打席の多い順に上へ、残りは名前順。 */
+function matchupSelect(id, label, names, counts, current){
+  const faced=names.filter(n=>counts && counts.get(n))
+    .sort((a,b)=>counts.get(b)-counts.get(a) || (a<b?-1:1));
+  const rest=names.filter(n=>!(counts && counts.get(n)));
+  const opt=n=>`<option value="${esc(n)}" ${n===current?"selected":""}>${esc(n)}${
+    counts && counts.get(n) ? `(${counts.get(n)} 打席)` : ""}</option>`;
+  const group=(title, list)=>list.length
+    ? (counts ? `<optgroup label="${title}">${list.map(opt).join("")}</optgroup>` : list.map(opt).join(""))
+    : "";
+  return `<label class="mupick"><span>${label}</span>
+    <select id="${id}">
+      <option value="">${label}を選択</option>
+      ${group("対戦あり", faced)}${group(counts ? "対戦なし" : "", rest)}
+    </select></label>`;
+}
+
+function matchupView(){
+  const batters=playerNames().filter(n=>plateOf(n,"bat").length);
+  const pitchers=playerNames().filter(n=>plateOf(n,"pit").length);
+  if(MU_BAT && !batters.includes(MU_BAT)) MU_BAT="";
+  if(MU_PIT && !pitchers.includes(MU_PIT)) MU_PIT="";
+  // 片方を選ぶと、もう片方の欄に対戦した打席数が付く
+  const vsPit=MU_BAT ? matchupCounts(plateOf(MU_BAT,"bat"), "pitcher") : null;
+  const vsBat=MU_PIT ? matchupCounts(plateOf(MU_PIT,"pit"), "batter") : null;
+  const picker=`<section class="span"><div class="pad"><div class="mupicks">
+      ${matchupSelect("muBat", "打者", batters, vsBat, MU_BAT)}
+      <span class="muvs">vs</span>
+      ${matchupSelect("muPit", "投手", pitchers, vsPit, MU_PIT)}
+    </div></div></section>`;
+  if(!MU_BAT || !MU_PIT){
+    return picker + '<section class="span"><div class="empty">打者と投手を選択してください</div></section>';
+  }
+  const pa=plateOf(MU_BAT,"bat").filter(r=>r.pitcher===MU_PIT);
+  const pas=matchupPas(MU_BAT, MU_PIT);
+  const L=line(pa);
+  const lefty=throwHandOf(MU_PIT)==="L";
+  // 球ごとの色。打席を決めた球は、その打席の結果で決まる
+  const pitches=[], tones=[];
+  pas.forEach(list=>{
+    const result=list.map(r=>r.result).filter(Boolean).pop() || "";
+    list.forEach((p,i)=>{
+      pitches.push(p);
+      tones.push(pitchTone(p, i===list.length-1, result));
+    });
+  });
+  const counted=pitches.filter(p=>!ghostPitch(p));
+  const tally=t=>tones.filter(x=>x===t).length;
+  const head=`<section class="span"><div class="pad"><div class="muhead">
+      <div class="muwho">${face(MU_BAT,40)}<div><small>打者</small><b>${esc(MU_BAT)}</b></div></div>
+      <span class="muvs">vs</span>
+      <div class="muwho">${face(MU_PIT,40)}<div><small>投手${lefty?"(左)":""}</small><b>${esc(MU_PIT)}</b></div></div>
+    </div></div></section>`;
+  if(!pa.length && !pas.length){
+    return picker + head + '<section class="span"><div class="empty">この 2 人の対戦の記録はありません</div></section>';
+  }
+  const key=`<div class="mukey">
+      <span><i class="strike"></i>ストライク ${tally("strike")}</span>
+      <span><i class="ball"></i>ボール ${tally("ball")}</span>
+      <span><i class="hit"></i>安打 ${tally("hit")}</span>
+      <span><i class="inplay"></i>アウト ${tally("inplay")}</span>
+    </div>
+    <div class="note">丸は直球系、尖った形は変化球(尖った先が曲がる向き)。捕手目線</div>`;
+  const chart=paZone(pitches, {batter:MU_BAT, pitcher:MU_PIT, result:""}, lefty,
+    {tone:(p,i)=>tones[i], label:false, r:10});
+  return picker + head + `
+  <section class="span"><div class="pad">
+    <div class="head">対戦成績<small>${esc(MU_BAT)} から見た成績 ・ ${counted.length} 球</small></div>
+    ${splitTable([{label:"通算", rows:pa}], SPLIT_BAT)}
+  </div></section>
+  <section class="span"><div class="pad">
+    <div class="mugrid">
+      <div>
+        <div class="head">投球チャート<small>${counted.length} 球</small></div>
+        <div class="pabox pazonebox">${chart}</div>
+        ${key}
+      </div>
+      <div>
+        <div class="head">球種別</div>
+        ${matchupTypes(pas)}
+        <div class="head" style="margin-top:14px">打席<small>${pa.length} 打席</small></div>
+        ${matchupList(pa)}
+      </div>
+    </div>
+  </div></section>`;
+}
+
+/** 球種ごとの球数・球速・ストライクの割合・空振り・その球で決まった打席の安打。 */
+function matchupTypes(pas){
+  const by=new Map();
+  pas.forEach(list=>{
+    const result=list.map(r=>r.result).filter(Boolean).pop() || "";
+    list.forEach((p,i)=>{
+      if(ghostPitch(p)) return;
+      const name=String(p.type||"").trim() || "Normal";
+      const t=by.get(name) || by.set(name,{n:0, v:0, vn:0, k:0, whiff:0, ab:0, h:0}).get(name);
+      t.n++;
+      const v=Number(p.velocity);
+      if(v>0){ t.v+=v; t.vn++; }
+      if(String(p.call||"")!=="BALL") t.k++;
+      if(p.call==="SWINGING_STRIKE") t.whiff++;
+      if(i===list.length-1 && result && !NOT_AB.has(result)){
+        t.ab++;
+        if(HIT.has(result)) t.h++;
+      }
+    });
+  });
+  if(!by.size) return '<div class="empty">投球の記録がありません</div>';
+  const rows=[...by.entries()].sort((a,b)=>b[1].n-a[1].n).map(([name,t])=>`<tr>
+      <td class="sit">${esc(name)}</td><td>${t.n}</td>
+      <td>${t.vn?(t.v/t.vn).toFixed(1):"—"}</td>
+      <td>${pc(100*t.k/t.n)}%</td><td>${t.whiff}</td>
+      <td>${t.ab?`${f3(t.h/t.ab)} <small>(${t.ab}-${t.h})</small>`:"—"}</td></tr>`).join("");
+  return `<div class="scroll"><table class="split">
+    <thead><tr><th class="sit">球種</th><th>球数</th><th>平均球速</th>
+      <th>ストライク率</th><th>空振り</th><th>打率<small>(打数-安打)</small></th></tr></thead>
+    <tbody>${rows}</tbody></table></div>`;
+}
+
+/** 対戦した打席の一覧。押すとその試合の打席詳細へ移る。 */
+function matchupList(pa){
+  if(!pa.length) return '<div class="empty">打席の記録がありません</div>';
+  return `<ol class="mulist">${pa.map(r=>`<li data-mu-game="${esc(String(r.game_id))}"
+      data-mu-row="${DATA.plate.indexOf(r)}">
+      <span class="mugame">${esc(gameLabel(r.game_id))}</span>
+      <span class="muinn">${r.inning} 回${isBottom(r)?"裏":"表"}</span>
+      <span class="rtag inline ${resultClass(r.result)}">${esc(JA[r.result]||r.result||"")}</span>
+    </li>`).join("")}</ol>`;
 }
 
 function inningTables(rows){
@@ -9460,6 +9668,14 @@ document.getElementById("playerRow").addEventListener("click",e=>{
   render();
   pushView();
 });
+// 対戦成績の打者・投手
+document.getElementById("app").addEventListener("change",e=>{
+  if(e.target.id!=="muBat" && e.target.id!=="muPit") return;
+  pushView();
+  if(e.target.id==="muBat") MU_BAT=e.target.value; else MU_PIT=e.target.value;
+  render();
+  pushView();
+});
 // 一覧から選手を選ぶ
 document.getElementById("playerRow").addEventListener("change",e=>{
   if(e.target.id!=="playerPick") return;
@@ -9505,6 +9721,21 @@ document.getElementById("app").addEventListener("click",e=>{
   }
   const game=e.target.closest("[data-game]");
   if(game){ pushView(); GAME=game.dataset.game; render(); pushView(); return; }
+  // 対戦成績の打席。その試合の打席詳細へ
+  const muGame=e.target.closest("[data-mu-game]");
+  if(muGame){
+    pushView();
+    VIEW="result";
+    GAME=muGame.dataset.muGame;
+    PA_GAME=GAME;
+    const row=DATA.plate[Number(muGame.dataset.muRow)];
+    const at=DATA.plate.filter(r=>String(r.game_id)===GAME).indexOf(row);
+    PA_AT=at<0 ? 0 : at;
+    render();
+    pushView();
+    window.scrollTo({top:0, behavior:"auto"});
+    return;
+  }
   // 打球分布。ヒットのみ・アウトのみの一括切り替え
   const set=e.target.closest("[data-bip-set]");
   if(set){
