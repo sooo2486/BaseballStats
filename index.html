@@ -847,6 +847,9 @@ table.order tr.fill td{border:0; height:19px}
   margin-top:9px; padding-top:9px; border-top:1px solid var(--line-soft);
   align-items:start}
 @media (max-width:640px){.creditbox{grid-template-columns:minmax(0,1fr)}}
+/* MOM は責任投手・本塁打の下に 1 段で */
+.creditbox.mombox{grid-template-columns:minmax(0,1fr)}
+.mombox .hrlist li{flex-wrap:wrap}
 .credit{display:flex; align-items:flex-start; gap:9px; min-width:0}
 .credit .lead{font-family:"Barlow Condensed",sans-serif; font-size:13px;
   letter-spacing:.06em; color:var(--muted); padding-top:2px; flex:none;
@@ -4793,12 +4796,49 @@ function creditLines(rows){
 function gameCredits(rows){
   const credits=creditLines(rows);
   const homers=homeRunLines(rows);
-  if(!credits && !homers) return "";
+  const mom=momLine(rows);
+  if(!credits && !homers && !mom) return "";
   const box=(head, body)=>body
     ? `<div class="credit"><span class="lead">${head}</span>
         <ul class="hrlist">${body}</ul></div>`
     : "";
-  return `<div class="creditbox">${box("責任投手", credits)}${box("本塁打", homers)}</div>`;
+  return `<div class="creditbox">${box("責任投手", credits)}${box("本塁打", homers)}</div>`
+    + (mom ? `<div class="creditbox mombox">${box("MOM", mom)}</div>` : "");
+}
+
+/**
+ * その試合の MOM。勝利関与(動かした勝利ポイント)がいちばん大きかった人。
+ *
+ * <p>名前の横に、その試合の打撃成績と投手成績を出す。
+ * 打っていなければ打撃は、投げていなければ投球は書かない。
+ */
+function momLine(rows){
+  if(!rows.length) return "";
+  const game=String(rows[0].game_id||"");
+  const best=winShare().filter(one=>one.game===game)
+    .sort((a,b)=>b.value-a.value)[0];
+  if(!best || !(best.value>0)) return "";
+  const name=best.name;
+  const parts=[];
+  const bat=rows.filter(r=>r.batter===name);
+  if(bat.length){
+    const L=line(bat);
+    let t=`${L.ab}打数${L.h}安打`;
+    if(L.hr) t+=` ${L.hr}本塁打`;
+    if(L.rbi) t+=` ${L.rbi}打点`;
+    if(L.bb+L.hbp) t+=` ${L.bb+L.hbp}四死球`;
+    parts.push(t);
+  }
+  const pit=rows.filter(r=>r.pitcher===name);
+  if(pit.length){
+    const P=pitcherLine(pit);
+    parts.push(`${ipText(P.outs)}回 ${P.h}安打 ${P.so}奪三振 ${P.runs}失点`);
+  }
+  return `<li>
+      <span class="nmlink" data-who="${esc(name)}">${face(name,18)}${esc(name)}</span>
+      <b>勝利関与 ${best.value>=0?"+":""}${best.value.toFixed(2)}</b>
+      <span class="when">${parts.map(esc).join(" / ")}</span>
+    </li>`;
 }
 
 function scoreBoard(rows){
