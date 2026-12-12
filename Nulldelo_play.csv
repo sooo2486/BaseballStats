@@ -1,0 +1,11 @@
+﻿game,inning,half,pa,kind,player,hangTicks,touchTicks,holdTicks,exitVelocity,launchAngle,distance,battedType,startBase,endBase,outOnPlay,sprintRatio,position,touchOrder,startX,startZ,landX,landZ,caughtOnFly,fumbled,threwToBase,gotOut,doublePlay,basesAllowed,transferTicks,throwSpeed,dived,throwError,fumbleOnFly,assist,outKind,throwHand
+2026121202,1,TOP,,spot,Nulldelo,,,,,,,,,,,,THIRD_BASEMAN,,,,,,,,,,,,,,,,,,,R
+2026121202,2,TOP,,spot,Nulldelo,,,,,,,,,,,,THIRD_BASEMAN,,,,,,,,,,,,,,,,,,,R
+2026121202,2,BOTTOM,2026121202#56,run,Nulldelo,2,55,55,136.3,-50.0,2.4,LT0/125-150,0,1,false,1.00,,,,,,,,,,,,,,,true,,,,R,
+2026121202,2,BOTTOM,2026121202#57,run,Nulldelo,19,121,121,151.4,6.7,35.5,0-15/150-175,1,2,false,0.95,,,,,,,,,,,,,,,true,,,,R,
+2026121202,4,TOP,,spot,Nulldelo,,,,,,,,,,,,THIRD_BASEMAN,,,,,,,,,,,,,,,,,,,R
+2026121202,4,TOP,2026121202#66,field,Nulldelo,7,32,84,170.3,-0.9,18.4,LT0/150-175,,,,,THIRD_BASEMAN,,452.1,-36.1,463.0,-23.0,false,false,false,false,false,0,-1,,false,false,false,false,,R
+2026121202,4,BOTTOM,2026121202#70,run,Nulldelo,26,153,153,167.8,4.0,53.7,0-15/150-175,0,2,false,0.86,,,,,,,,,,,,,,,true,,,,R,
+2026121202,4,BOTTOM,2026121202#71,run,Nulldelo,54,263,263,152.3,16.6,84.3,15-30/150-175,2,4,false,1.00,,,,,,,,,,,,,,,false,,,,R,
+2026121202,5,TOP,,spot,Nulldelo,,,,,,,,,,,,THIRD_BASEMAN,,,,,,,,,,,,,,,,,,,R
+2026121202,5,TOP,2026121202#76,field,Nulldelo,6,121,121,207.4,-2.8,14.9,LT0/200+,,,,,THIRD_BASEMAN,,449.8,-36.5,456.6,-23.0,false,false,false,false,false,1,-1,,false,false,false,false,,R
