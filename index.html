@@ -1838,6 +1838,38 @@ function nz(value){
 
 /** 守備の走る速さ。ブロック/秒。プラグインの Player_Assumed_Speed と同じ。 */
 const FIELD_SPEED=5.6;
+/**
+ * 立ったまま手が届く距離(ブロック)。
+ *
+ * <p>空中の打球はここまでなら走らずに捕れる。投手正面のライナーのように
+ * 突っ立っていれば捕れる打球を、滞空が短いからと難しい打球にしないため。
+ */
+const CATCH_REACH=1.5;
+/**
+ * 空中の打球に走り出すまでの時間(秒)。
+ *
+ * <p>打った瞬間に落下点が分かるわけではない。これを入れないと、
+ * 全力で走り続けてやっと届いた外野フライが「大体追いつける」打球になってしまう。
+ */
+const FLY_REACTION=0.5;
+
+/** 空中で捕る打球が、ほぼ立った位置に来たか。 */
+function atGlove(r){
+  if(!airPlay(r)) return false;
+  const sx=nz(r.startx), sz=nz(r.startz), lx=nz(r.landx), lz=nz(r.landz);
+  if(sx===null||sz===null||lx===null||lz===null) return false;
+  return Math.hypot(sx-lx, sz-lz)<=CATCH_REACH;
+}
+
+/**
+ * その打球をリーグが処理できる割合。
+ *
+ * <p>正面に来た空中の打球は、打球の速さに関わらず捕れて当たり前とする。
+ */
+function playExpect(r, tier){
+  if(atGlove(r)) return REACH_TIERS[0].expect;
+  return Math.max(0.02, Math.min(0.98, tier.expect*battedEase(r.battedtype)));
+}
 
 /** その試合の本塁の座標。球場が分からなければ null。 */
 function homeOf(gameId){
@@ -1866,7 +1898,10 @@ function reachGap(r){
   // ただし落ちたあとに拾ってアウトにしたなら、やっていることはゴロと同じ。
   // そちらで見ないと、ふつうの小飛球が「追いつけない打球」になってしまう。
   if(airPlay(r)){
-    return Math.hypot(sx-lx, sz-lz)/FIELD_SPEED - hang/20;
+    const run=Math.max(0, Math.hypot(sx-lx, sz-lz)-CATCH_REACH);
+    // 手の届くところに来た打球は、滞空が短くても易しい
+    if(run===0) return REACH_TIERS[0].limit-0.5;
+    return run/FIELD_SPEED + FLY_REACTION - hang/20;
   }
   if(!home){
     return flyBall(r) ? Math.hypot(sx-lx, sz-lz)/FIELD_SPEED - hang/20 : null;
@@ -1938,7 +1973,8 @@ const REACH_TIERS=[
   {limit:-1.5, name:"必ず追いつける",   expect:0.95},
   {limit:-0.4, name:"大体追いつける",   expect:0.82},
   {limit: 0.5, name:"追いつけそう",     expect:0.50},
-  {limit: 2.0, name:"追いつけなさそう", expect:0.18},
+  // 1 秒以上足りない打球は、外野なら 5 ブロック以上の差。まず捕れない
+  {limit: 1.0, name:"追いつけなさそう", expect:0.18},
   {limit: Infinity, name:"追いつけない", expect:0.03}
 ];
 function reachTier(gap){
@@ -2079,14 +2115,16 @@ function fieldBase(){
 }
 
 /**
- * 打球を処理できたときの伸び。
+ * 1 つの打球の手柄。
  *
- * <p>平均より上回った分だけを大きく見る。下回った分はそのまま。
- * 守備が上手い人の伸びしろが小さいと、誰も差が出ないため。
+ * <p>守備は加点を強く、減点を弱くつける。
+ * 処理できたら「平均的な人が逃す割合」の RANGE_GAIN 倍を足し、
+ * 逃したら「平均的な人が処理する割合」の RANGE_LOSS 倍だけ引く。
+ * 難しい打球を 1 本捕った手柄が、易しい打球を 1 本逃した分で消えないようにする。
  */
-const RANGE_GAIN=1.8;
-function rangeLift(over){
-  return over>0 ? over*RANGE_GAIN : over;
+const RANGE_GAIN=2.0, RANGE_LOSS=0.5;
+function playCredit(made, expect){
+  return made ? (1-expect)*RANGE_GAIN : -expect*RANGE_LOSS;
 }
 
 /**
@@ -2110,7 +2148,7 @@ function blendRate(sum, n, base, prior){
  */
 function fieldingLine(rows){
   const base=fieldBase();
-  let chances=0, made=0, expected=0;
+  let chances=0, made=0, expected=0, credit=0;
   let armSum=0, armN=0, assists=0, putouts=0;
   let throws=0, errors=0, errorWeight=0;
   let drops=0, dropWeight=0, bases=0, dropExpected=0, touches=0;
@@ -2143,17 +2181,23 @@ function fieldingLine(rows){
     // 難しさが測れて、その打球の受け持ちだった行だけを守備機会に数える
     const gap=reachGap(r);
     if(gap===null || !ownsPlay(r)) return;
+    // 外野まで転がってきたゴロは、拾ってもアウトにはならない(もう安打)。
+    // 拾っただけで「処理した」と数えると、安打を多く拾った人ほど上がってしまう。
+    if(OUTFIELD.has(at) && !airPlay(r)) return;
     const tier=reachTier(gap);
     chances++;
     // 打球の系統でも捕りやすさは変わる。弱いフライは易しく、速いライナーは難しい。
-    expected+=Math.max(0.02, Math.min(0.98, tier.expect*battedEase(r.battedtype)));
+    const expect=playExpect(r, tier);
+    expected+=expect;
     tiers[tier.name]=tiers[tier.name] || {n:0, made:0};
     tiers[tier.name].n++;
     // 落球の起こりやすさは守備位置でそこまで変わらない。リーグ全体で見る。
     dropExpected+=base.all.drop;
     // 空中で捕る打球は捕れたか、落ちてから処理する打球は追いつけたか。
     // 弾いても拾い直したゴロは失敗にしない。
-    if(convertedPlay(r)){ made++; tiers[tier.name].made++; }
+    const ok=convertedPlay(r);
+    if(ok){ made++; tiers[tier.name].made++; }
+    credit+=playCredit(ok, expect);
   });
   // 機会が少ないうちは、平均どおりの人が 16 機会ぶん先にいるものとして混ぜる。
   // 寄せ先はその人が守った位置の平均。外野と内野では来る打球が違う。
@@ -2162,14 +2206,15 @@ function fieldingLine(rows){
   const dropRate=touches
     ? blendRate(dropWeight, touches, base.all.touchDrop, 8) : null;
   return {
-    chances, made, expected, reachRate, dropRate, dropExpected, tiers, touches,
+    chances, made, expected, credit, reachRate, dropRate, dropExpected, tiers, touches,
     // 1 つのアウトはおよそ 0.75 点ぶんの価値がある
-    range: chances ? rangeLift(made-expected)*0.75 : null,
+    range: chances ? credit*0.75 : null,
     arm: armN ? armSum/armN : null,
     // 送球の値打ち。刺した数を足し、悪送球と余計な進塁を引く。
-    armValue: (armN||throws) ? assists*0.45 - errorWeight*0.5 - bases*0.12 : null,
+    // 悪送球と余計な進塁の減点は弱め(守備は加点を強く、減点を弱く)
+    armValue: (armN||throws) ? assists*0.45 - errorWeight*0.25 - bases*0.06 : null,
     // 捕球。落球の重さぶんだけ引く。こぼしはそこまで重く見ない。
-    catchRuns: chances ? -dropWeight*0.3 : null,
+    catchRuns: chances ? -dropWeight*0.15 : null,
     throwAccuracy: throws ? 100*(throws-errors)/throws : null,
     drops, dropWeight, assists, putouts, throws, errors, bases
   };
@@ -3741,9 +3786,8 @@ function fineCard(){
     const gap=reachGap(r);
     if(gap===null || !ownsPlay(r)) return;
     const tier=reachTier(gap);
-    const ease=battedEase(r.battedtype);
     // その難しさなら、リーグは何割アウトにできるか。低いほど値打ちがある。
-    const rate=Math.max(0.02, Math.min(0.98, tier.expect*ease));
+    const rate=playExpect(r, tier);
     plays.push({r, tier, rate, value:1-rate});
   });
   const list=plays.sort((a,b)=>b.value-a.value).slice(0,5);
@@ -3972,7 +4016,7 @@ function gloveSkillAt(name, position){
   const n=playOf(name,"field")
     .filter(r=>String(r.position||"")===position).length;
   if(!n) return null;
-  return steady(gloveAbility(name).glove, n, QUAL_CHANCE);
+  return steady(gloveAt(name, gloveGroup(position)), n, QUAL_CHANCE);
 }
 
 /** ゴールデングラブの図。扇形の球場に選ばれた人を置く。 */
@@ -6147,6 +6191,32 @@ function speedFromRank(name){
   return Math.round(30+56*place);
 }
 
+/** 守備の集計から守備力の目盛りを出す。 */
+function gloveFrom(F){
+  // その難しさなら処理できて当たり前という割合を、どれだけ上回ったか。
+  // 割合そのものを段の期待値へ寄せてあるので、機会が少ない人は真ん中に来る。
+  return F.chances
+    ? ability(F.credit/(F.chances+16), -0.30, 0.30)
+    : ABILITY_DEFAULT;
+}
+
+/** 守備位置の評価に使う記録の範囲。外野は左中右をまとめる。 */
+function gloveGroup(position){
+  return OUTFIELD.has(position) ? [...OUTFIELD] : [position];
+}
+
+/**
+ * その守備位置での守備力。その位置の記録だけで数える。
+ *
+ * <p>全部の位置をまとめた守備力を使うと、投手や内野での出来が
+ * 外野の評価にまで混ざってしまう。
+ */
+function gloveAt(name, positions){
+  const set=new Set(positions);
+  return gloveFrom(fieldingLine(playOf(name,"field")
+    .filter(r=>set.has(String(r.position||"")))));
+}
+
 function gloveAbility(name){
   const F=fieldingLine(playOf(name,"field"));
   const B=baserunLine(playOf(name,"run"));
@@ -6163,9 +6233,7 @@ function gloveAbility(name){
   // 守備力。その難しさなら処理できて当たり前という割合を、どれだけ上回ったか。
   // 割合そのものを段の期待値へ寄せてあるので、機会が少ない人は真ん中に来る。
   const wide=fieldBase();
-  const glove=F.chances
-    ? ability(rangeLift(F.reachRate - F.expected/F.chances), -0.30, 0.30)
-    : ABILITY_DEFAULT;
+  const glove=gloveFrom(F);
   // 捕球。落球の少なさ。外野のノーバウンド落球は 3 つぶんとして数えてある。
   const hands=F.touches
     ? ability(F.dropRate, wide.all.touchDrop*2.6+0.05, 0)
@@ -6375,7 +6443,7 @@ function stanceOf(name){
 function positionSkill(name, glove, position){
   const one=aptitude(name).find(a=>a.position===position);
   if(!one) return null;
-  return steady(glove, one.n, QUAL_CHANCE);
+  return steady(gloveAt(name, gloveGroup(position)), one.n, QUAL_CHANCE);
 }
 
 /**
@@ -6423,7 +6491,7 @@ function defenceRows(name, G){
       return n + (one ? one.n : 0);
     }, 0);
     if(!chances) return `<span class="half none"><i>${label}</i><b>−</b></span>`;
-    const value=steady(G.glove, chances, QUAL_CHANCE);
+    const value=steady(gloveAt(name, spots), chances, QUAL_CHANCE);
     const r=rank(value);
     return `<span class="half"><i>${label}</i>
       <b style="color:${RANK_COLOR[r]}">${r}</b><u>${value}</u></span>`;
