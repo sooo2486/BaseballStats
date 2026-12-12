@@ -6070,27 +6070,109 @@ function batterAbility(name){
     : lift>=85 ? 4 : lift>=58 ? 3 : 2;
   // ミート。打率・三振率・空振り率・xBA・弱い打球の少なさ。
   const meet=blend([
-    [has ? ability(L.avg, 0.120, 0.480) : null, 1.4],
-    [has ? ability(L.kRate, 60, 10) : null, 1.0],
+    // 打率を一番重く見る。.500 でおよそ A(80 前後)、.300 で D に来るように置いた
+    [has ? ability(L.avg, 0.150, 0.540) : null, 3.2],
+    // 三振の多いリーグなので、三振率の目盛りもこのリーグの範囲(30〜60%)に合わせる
+    [has ? ability(L.kRate, 62, 28) : null, 1.0],
     [hasPitch ? ability(S.whiff, 48, 14) : null, 0.8*wPitch],
     [hasPitch ? ability(S.xba, 0.150, 0.480) : null, 1.0*wBip],
     [hasPitch ? ability(weakRate(S), 60, 18) : null, 0.6*wBip]
   ]);
-  // パワー。長打・打球速度・xSLG。
+  // パワー。本塁打の割合を一番重く見て、長打・打球速度・xSLG を足す。
+  // 本塁打の割合は、リーグ平均の打者が 10 打席ぶん先にいるものとして混ぜる。
+  // 数打席で 1 本出ただけの人が、本塁打を量産している人と並ばないように。
+  // 目盛りは 12/12 までの実績に合わせた。10 打席に 1 本(.11)で上限。
+  const hrRate=has ? (L.hr + leagueHrRate()*10)/(L.pa + 10) : null;
   const power=blend([
+    [hrRate===null ? null : ability(hrRate, 0.00, 0.11), 2.0],
     [has ? ability(xbh, 0.00, 0.35) : null, 1.0],
-    [hasPitch ? ability(S.ev, 138, 190) : null, 1.2*wBip],
-    [hasPitch ? ability(S.xslg, 0.200, 0.900) : null, 1.0*wBip]
+    [hasPitch ? ability(S.ev, 140, 178) : null, 1.0*wBip],
+    [hasPitch ? ability(S.xslg, 0.200, 0.850) : null, 1.0*wBip]
   ]);
   // 規定打席に届かないうちは、上も下も真ん中へ寄せる。
-  // ただし本塁打を打った選手のパワーは B より下げない。
-  // 柵を越えせる時点でその力はあるので、打席が少なくても引き下げない。
   const settled=steady(power, L.pa, QUAL_PA);
   return {L, S, trajectory,
           meet:steady(meet, L.pa, QUAL_PA),
-          power:L.hr>=1 ? Math.max(settled, 70) : settled,
+          power:L.hr>=1 ? homerFloor(settled) : settled,
           pa, ps};
 }
+/**
+ * 本塁打を打った人のパワーの下限。
+ *
+ * <p>柵を越せる時点でその力はあるので 60 より下げない。
+ * ただし 60 にそろえて並べるのではなく、70 より下は元の値の差を
+ * 縮めて 60〜70 に散らす(元が 30 で 60、50 で 65、70 で 70)。
+ */
+function homerFloor(power){
+  if(power>=70) return power;
+  return Math.round(Math.max(60, 60+(power-30)*0.25));
+}
+
+/** リーグ全体の 1 打席あたりの本塁打。 */
+let LG_HR=null, LG_HR_N=-1;
+function leagueHrRate(){
+  if(LG_HR!==null && LG_HR_N===DATA.plate.length) return LG_HR;
+  const rows=DATA.plate.filter(r=>r.batter && r.result);
+  const hr=rows.filter(r=>r.result==="HOME_RUN").length;
+  LG_HR=rows.length ? hr/rows.length : 0.05;
+  LG_HR_N=DATA.plate.length;
+  return LG_HR;
+}
+
+/**
+ * 特殊能力の切れ目を、リーグの分布から取る。
+ *
+ * <p>MLB の目安(9 回 10 奪三振など)だと、三振の多いこのリーグでは
+ * 全員に付いてしまう。上位(または下位)4 分の 1 くらいに付くよう、
+ * 実際の数字から切れ目を決める。人数が足りなければ固定の値を使う。
+ */
+let CUTS=null, CUTS_N=-1;
+function leagueCuts(){
+  const stamp=DATA.plate.length+DATA.pitch.length*7;
+  if(CUTS && CUTS_N===stamp) return CUTS;
+  const k9=[], hr9=[], bb9=[], rise=[], kRate=[];
+  playerNames().forEach(name=>{
+    const bat=plateOf(name,"bat");
+    if(bat.length>=QUAL_PA*2){
+      const L=line(bat);
+      if(L.kRate!==null && isFinite(L.kRate)) kRate.push(L.kRate);
+    }
+    const pit=plateOf(name,"pit");
+    if(pit.length>=40){
+      const L=pitcherLine(pit);
+      if(L.outs){
+        k9.push(27*L.so/L.outs); hr9.push(27*L.hr/L.outs); bb9.push(27*L.bb/L.outs);
+      }
+      // 球種の向き(上へ向かうか)は投手の能力の側で決めているので、そちらから取る
+      const P=pitcherAbility(name);
+      const w=riseWhiffOf(P.types, P.ps);
+      if(w.swings>=15) rise.push(w.rate);
+    }
+  });
+  const q=(list, p, fallback)=>{
+    if(list.length<3) return fallback;
+    list.sort((a,b)=>a-b);
+    return quantile(list, p);
+  };
+  const riseMid=q(rise, 0.5, 23), riseTop=q(rise, 0.9, 38);
+  CUTS={
+    k9: q(k9, 0.75, 10), hr9: q(hr9, 0.75, 1), bb9: q(bb9, 0.75, 2),
+    kRate: q(kRate, 0.75, 35),
+    // ノビは真ん中の人が 57(D)あたり、上から 10% が 95 に来るように置く
+    riseLo: riseMid-(riseTop-riseMid), riseHi: riseTop
+  };
+  CUTS_N=stamp;
+  return CUTS;
+}
+
+/** 浮き上がる球種の空振り率。 */
+function riseWhiffOf(types, ps){
+  const rise=types.filter(t=>t.dir==="up").map(t=>t.name);
+  const rows=ps.filter(r=>rise.includes(r.type||"Normal"));
+  const swings=rows.filter(r=>r.swing===true).length;
+  return {swings, rate: swings ? 100*rows.filter(r=>r.whiff===true).length/swings : null};
+}
+
 /** 加重平均。値の無いものは飛ばす。全部無ければ 55。 */
 function blend(pairs){
   let sum=0, weight=0;
@@ -6274,7 +6356,7 @@ function batterSkills(name, A){
   if(spray==="pull") skills.push({name:"引っ張り"});
   // 選球眼は個性寄りなので緑
   if(A.L.bbRate!==null && A.L.bbRate>=12) skills.push({name:"選球眼", green:true});
-  if(A.L.kRate!==null && A.L.kRate>=35) skills.push({name:"三振", bad:true});
+  if(A.L.kRate!==null && A.L.kRate>=leagueCuts().kRate) skills.push({name:"三振", bad:true});
   return {basics, skills};
 }
 /** 得点圏とそれ以外の wRC+ の差から、チャンスの強さを 1〜100 で返す。 */
@@ -6349,7 +6431,8 @@ function clutchSplit(name){
   if(scoring.length<3||rest.length<3) return ABILITY_DEFAULT;
   const a=wrcPlus(line(scoring)), b=wrcPlus(line(rest));
   if(a===null||b===null) return ABILITY_DEFAULT;
-  return ability(a-b, -60, 60);
+  // 得点圏の打席は少ない。30 打席に届くまでは D へ寄せる
+  return steady(ability(a-b, -60, 60), scoring.length, 30);
 }
 function letterOf(value){
   return " "+rank(value);
@@ -7056,7 +7139,7 @@ function pitcherAbility(name){
   ]);
   // スタミナ。1 試合あたりの投球回。
   const ipPerGame=games ? (L.outs/3)/games : null;
-  const stamina=ipPerGame===null?ABILITY_DEFAULT:ability(ipPerGame, 0.4, 4.0);
+  const stamina=ipPerGame===null?ABILITY_DEFAULT:ability(ipPerGame, 0.4, 5.0);
   // 変化球。使用率の上位 4 つ。
   const types=typeUsage(ps).slice(0,4).map(t=>{
     const rows=ps.filter(r=>(r.type||"Normal")===t.name);
@@ -7082,21 +7165,20 @@ function pitcherSkills(name, A){
   basics.push("打たれ強さ " + basicRank(noStreak(A.pa)));
   basics.push("ケガしにくさ " + basicRank(toughnessOf(name)));
   // ノビ。上へ向かう球種の空振り率。
-  const rise=A.types.filter(t=>t.dir==="up").map(t=>t.name);
-  const riseRows=A.ps.filter(r=>rise.includes(r.type||"Normal"));
-  const riseSwings=riseRows.filter(r=>r.swing===true).length;
-  const riseWhiff=riseSwings ? 100*riseRows.filter(r=>r.whiff===true).length/riseSwings : null;
+  const cut=leagueCuts();
+  const rise=riseWhiffOf(A.types, A.ps);
   basics.push("ノビ "
-    + basicRank(riseWhiff===null ? ABILITY_DEFAULT : ability(riseWhiff, 8, 38)));
+    + basicRank(rise.rate===null ? ABILITY_DEFAULT
+      : steady(ability(rise.rate, cut.riseLo, cut.riseHi), rise.swings, 20)));
   basics.push("クイック D");
   basics.push("回復 " + basicRank(recoveryOf(name)));
 
-  if(A.k9!==null && A.k9>=10) skills.push({name:"奪三振"});
+  if(A.k9!==null && A.k9>=cut.k9) skills.push({name:"奪三振"});
   // ゴロを打たせるのは個性寄りなので緑
   if(A.S.gb!==null && A.S.gb>=45) skills.push({name:"ゴロピッチャー", green:true});
   else if(A.S.gb!==null && A.S.gb<=22) skills.push({name:"フライボールピッチャー", green:true});
-  if(A.hr9!==null && A.hr9>=1) skills.push({name:"一発", bad:true});
-  if(A.bb9!==null && A.bb9>=2) skills.push({name:"四球", bad:true});
+  if(A.hr9!==null && A.hr9>=cut.hr9) skills.push({name:"一発", bad:true});
+  if(A.bb9!==null && A.bb9>=cut.bb9) skills.push({name:"四球", bad:true});
   if(slowStarter(A.pa)) skills.push({name:"スロースターター", bad:true});
   return {basics, skills};
 }
@@ -7107,7 +7189,8 @@ function splitWrc(rows, test, lowerIsBetter){
   const wa=wrcPlus(line(a)), wb=wrcPlus(line(b));
   if(wa===null||wb===null) return ABILITY_DEFAULT;
   const diff=lowerIsBetter ? wb-wa : wa-wb;
-  return ability(diff, -60, 60);
+  // 少ない側が 30 打席に届くまでは D へ寄せる
+  return steady(ability(diff, -60, 60), Math.min(a.length, b.length), 30);
 }
 /** 左打者と右打者での被 wRC+ を比べる。 */
 function splitByStance(name){
