@@ -1903,7 +1903,14 @@ function reachGap(r){
     const run=Math.max(0, Math.hypot(sx-lx, sz-lz)-CATCH_REACH);
     // 手の届くところに来た打球は、滞空が短くても易しい
     if(run===0) return REACH_TIERS[0].limit-0.5;
-    return run/FIELD_SPEED + FLY_REACTION - hang/20;
+    const gap=run/FIELD_SPEED + FLY_REACTION - hang/20;
+    // ノーバウンドの打球をグラブに当てて落としたなら、その時点で追いついている。
+    // 落下点の計算で「追いつけない」と出ても、捕れたはずの打球として見る。
+    // (落ちたあとに最初に拾っただけの人や、中継で落とした人は含めない)
+    if(r.caughtonfly!==true && r.fumbleonfly===true){
+      return Math.min(gap, REACH_TIERS[1].limit);
+    }
+    return gap;
   }
   if(!home){
     return flyBall(r) ? Math.hypot(sx-lx, sz-lz)/FIELD_SPEED - hang/20 : null;
@@ -1927,6 +1934,11 @@ function reachGap(r){
     while(flown < along-carry && t<200){ flown+=v; v*=0.96; t++; }
     ticks=hang+t;
   }
+  // 実際にその人のところまで球が来るのにかかった時間。
+  // 本塁の手前で叩きつけた高いバウンドは、転がる計算よりずっと遅れて届く。
+  // 計算だけで見ると、3 秒以上かけて飛んできた球が「間に合わない打球」になってしまう。
+  const touched=nz(r.touchticks);
+  if(touched!==null && touched>ticks && nz(r.touchorder)===1) ticks=touched;
   return perp/FIELD_SPEED - ticks/20;
 }
 
@@ -1961,7 +1973,10 @@ function afterBounce(r){
  */
 function convertedPlay(r){
   if(airPlay(r)) return r.caughtonfly===true;
-  return reachedBall(r) && (r.fumbled!==true || recovered(r));
+  // 落ちてから処理する打球は、アウトにつながったときだけ成功。
+  // 追いついて拾っただけの安打(抜けた打球を止めた、二塁打を拾った)は数えない。
+  return reachedBall(r) && (r.gotout===true || r.assist===true)
+    && (r.fumbled!==true || recovered(r));
 }
 
 /**
@@ -2123,10 +2138,15 @@ function fieldBase(){
  * 処理できたら「平均的な人が逃す割合」の RANGE_GAIN 倍を足し、
  * 逃したら「平均的な人が処理する割合」の RANGE_LOSS 倍だけ引く。
  * 難しい打球を 1 本捕った手柄が、易しい打球を 1 本逃した分で消えないようにする。
+ *
+ * <p>ファインプレーはさらに大きく見る。処理できる割合が低い打球ほど、
+ * 加点に (1 + 逃す割合 × FINE_BONUS) を掛ける。
+ * 23% の打球を捕ると 1 本で +3.6、98% の打球は +0.04。
+ * 逃したときは割合 × RANGE_LOSS だけ引く(98% の打球を逃しても −0.29)。
  */
-const RANGE_GAIN=2.0, RANGE_LOSS=0.5;
+const RANGE_GAIN=2.0, RANGE_LOSS=0.3, FINE_BONUS=1.4;
 function playCredit(made, expect){
-  return made ? (1-expect)*RANGE_GAIN : -expect*RANGE_LOSS;
+  return made ? (1-expect)*RANGE_GAIN*(1+(1-expect)*FINE_BONUS) : -expect*RANGE_LOSS;
 }
 
 /**
@@ -2214,11 +2234,11 @@ function fieldingLine(rows){
     arm: armN ? armSum/armN : null,
     // 送球の値打ち。刺した数を足し、悪送球と余計な進塁を引く。
     // 悪送球と余計な進塁の減点は弱め(守備は加点を強く、減点を弱く)
-    armValue: (armN||throws) ? assists*0.45 - errorWeight*0.25 - bases*0.06 : null,
+    armValue: (armN||throws) ? assists*0.45 - errorWeight*0.12 - bases*0.03 : null,
     // 捕球。落球の重さぶんだけ引く。こぼしはそこまで重く見ない。
-    catchRuns: chances ? -dropWeight*0.15 : null,
+    catchRuns: chances ? -dropWeight*0.08 : null,
     throwAccuracy: throws ? 100*(throws-errors)/throws : null,
-    drops, dropWeight, assists, putouts, throws, errors, bases
+    drops, dropWeight, assists, putouts, throws, errors, errorWeight, bases
   };
 }
 
@@ -6279,9 +6299,49 @@ function speedFromRank(name){
 function gloveFrom(F){
   // その難しさなら処理できて当たり前という割合を、どれだけ上回ったか。
   // 割合そのものを段の期待値へ寄せてあるので、機会が少ない人は真ん中に来る。
-  return F.chances
-    ? ability(F.credit/(F.chances+16), -0.30, 0.30)
+  // 落球と悪送球も引く。守備の加点は強め、減点は弱めの方針なのでごく軽く。
+  const misses=(F.dropWeight||0)*0.2 + (F.errorWeight||0)*0.1;
+  const n=F.chances || F.touches;
+  return n
+    ? ability(((F.credit||0)-misses)/(n+16), -0.30, 0.30)
     : ABILITY_DEFAULT;
+}
+
+/**
+ * 投手の守備力。投手だけ見かたを変える。
+ *
+ * <p>投手が守るのはほぼピッチャー返しで、立ち位置から落下点までの距離では
+ * 難しさが測れない(投げ終わりの姿勢から、目の前を一瞬で抜けていく)。
+ * そこで「自分で処理した打球」だけを、打球の速さで難しさを決めて加点する。
+ * <ul>
+ *   <li>速い打球ほど難しい(190km/h で捕れる割合 15%、100km/h で 85%)</li>
+ *   <li>ノーバウンドで捕ったライナーはさらに難しい扱い(割合を 2 割下げる)</li>
+ *   <li>飛び込んで捕ったらおまけを足す</li>
+ *   <li>当たって跳ねただけの打球は数えない。アウトにしたか送球した打球だけ</li>
+ *   <li>処理した後の悪送球や、抜けていった打球はほとんど引かない</li>
+ * </ul>
+ */
+function pitcherGlove(name){
+  const rows=playOf(name,"field").filter(r=>String(r.position||"")==="PITCHER");
+  let credit=0, handled=0, misses=0;
+  rows.forEach(r=>{
+    const first=r.caughtonfly===true || nz(r.touchorder)===1;
+    if(!first) return;
+    handled++;
+    if(r.fumbled===true && !recovered(r)){ misses++; return; }
+    // 当たって跳ねただけ(安打になった)の打球は処理に数えない。
+    // アウトにしたか、送球まで持っていった打球だけ。
+    if(!(r.caughtonfly===true || r.gotout===true || r.assist===true || r.threwtobase===true)) return;
+    const ev=nz(r.exitvelocity)||120;
+    let expect=Math.max(0.1, Math.min(0.95, (210-ev)/130));
+    if(r.caughtonfly===true) expect*=0.8;
+    credit+=playCredit(true, expect);
+    if(r.dived===true) credit+=0.4;
+    if(r.throwerror===true) misses+=0.5;
+  });
+  if(!handled) return ABILITY_DEFAULT;
+  // 目盛りは、いま一番の人(Alpha6000)が 70 そこそこに来るように置いた
+  return ability((credit - misses*0.2)/(handled+16), -0.30, 0.70);
 }
 
 /** 守備位置の評価に使う記録の範囲。外野は左中右をまとめる。 */
@@ -6296,10 +6356,27 @@ function gloveGroup(position){
  * 外野の評価にまで混ざってしまう。
  */
 function gloveAt(name, positions){
+  if(positions.length===1 && positions[0]==="PITCHER") return pitcherGlove(name);
   const set=new Set(positions);
-  return gloveFrom(fieldingLine(playOf(name,"field")
-    .filter(r=>set.has(String(r.position||"")))));
+  const rows=playOf(name,"field").filter(r=>set.has(String(r.position||"")));
+  const F=fieldingLine(rows);
+  if(set.has("FIRST_BASEMAN")){
+    // 一塁手は送球を受けてアウトにするのも仕事。少しだけ足す。
+    // 自分で打球に追いついたアウトはもう数えてあるので、受けただけのアウトに限る。
+    // 受け損ねて落とした送球は、ほんの少し引く。
+    let receive=0;
+    rows.forEach(r=>{
+      if(String(r.position)!=="FIRST_BASEMAN" || reachedBall(r)) return;
+      if(r.gotout===true) receive+=FIRST_RECEIVE;
+      else if(r.fumbled===true && !recovered(r)) receive-=FIRST_RECEIVE;
+    });
+    return gloveFrom({...F, credit:(F.credit||0)+receive,
+      chances:F.chances || (receive ? 1 : 0)});
+  }
+  return gloveFrom(F);
 }
+/** 一塁手が送球を受けてアウトにしたときの加点(アウト 1 つの 1 割弱)。 */
+const FIRST_RECEIVE=0.08;
 
 function gloveAbility(name){
   const F=fieldingLine(playOf(name,"field"));
