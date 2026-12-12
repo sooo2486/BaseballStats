@@ -6,12 +6,16 @@
 #
 # 顔画像も、昔の ID のファイル名しか無ければそれを使う。
 Players:
-   sota2486:
+   sooo2486:
+     - sota2486
      - sota_old
      - sota2486_2
    crurc:
      - melacrugaijji
      - nulldero
+     - Nulldelo
    MooonJ:
      - M0nJ
      - MooonJ
+   zundamonpj:
+     - syobonnkun
