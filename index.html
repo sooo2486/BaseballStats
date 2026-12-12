@@ -6394,7 +6394,12 @@ function gloveAbility(name){
   // 守備力。その難しさなら処理できて当たり前という割合を、どれだけ上回ったか。
   // 割合そのものを段の期待値へ寄せてあるので、機会が少ない人は真ん中に来る。
   const wide=fieldBase();
-  const glove=gloveFrom(F);
+  // 守備力は、守った位置の中で一番高い評価を採る。
+  // 全部の位置をまとめると、慣れない位置での出来が得意な位置の評価を下げてしまう。
+  const spots=aptitude(name)
+    .map(one=>positionSkill(name, null, one.position))
+    .filter(v=>v!==null);
+  const glove=spots.length ? Math.max(...spots) : gloveFrom(F);
   // 捕球。落球の少なさ。外野のノーバウンド落球は 3 つぶんとして数えてある。
   const hands=F.touches
     ? ability(F.dropRate, wide.all.touchDrop*2.6+0.05, 0)
