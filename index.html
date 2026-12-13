@@ -3293,8 +3293,8 @@ function render(){
   // 試合は古い順のまま。直近が見えるよう、開いた時点で一番下へ送る
   document.querySelectorAll(".gamescroll").forEach(el=>{ el.scrollTop=el.scrollHeight; });
 }
-const VIEWS=[["top","トップ"],["split","選手成績"],["player","選手統計"],["matchup","対戦成績"],
-  ["pawa","パワプロ風能力"],["stats","統計"],["leaderboard","ランキング"],
+const VIEWS=[["top","トップ"],["split","選手成績"],["player","選手統計"],["pawa","パワプロ風能力"],
+  ["matchup","対戦成績"],["stats","統計"],["leaderboard","ランキング"],
   ["standings","順位表"],["result","試合"],["stadium","スタジアム"]];
 /** 選手を選んでいないときに出す案内。 */
 function pickPlayerNote(){
@@ -6243,7 +6243,10 @@ function roleOf(position){
  */
 function plateBackground(name){
   const count={};
-  playOf(name,"field").forEach(r=>{
+  // 守った回の数で並べる。守備の記録の spot 行が「その回にそこを守った」1 行。
+  // spot が無い昔の記録は、打球に関わった回数で代わりに数える。
+  const spots=playOf(name,"spot");
+  (spots.length ? spots : playOf(name,"field")).forEach(r=>{
     const role=roleOf(String(r.position||""));
     count[role]=(count[role]||0)+1;
   });
