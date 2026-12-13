@@ -1808,10 +1808,83 @@ function rankScore(key, value){
   return Math.round(softLow(Math.min(100,raw)));
 }
 
+/**
+ * パーセンタイルの目盛りを、いまの記録から作り直す。
+ *
+ * <p>打者は 10 打席以上、投手は 20 人以上と対戦した人、守備と走塁は 3 回以上の人を並べ、
+ * 真ん中の人が 70、いちばん良い人が 97 に来るように置く。
+ * 平均程度なら 70 前後、95 を超えるのは 1 人か 2 人になる。
+ * 人数が 3 人に届かない項目は、これまでの固定の目盛り(SCALE)を使う。
+ */
+const PCT_MID=70, PCT_TOP=97;
+let PCT_SCALE=null, PCT_SCALE_N=-1;
+function pctScale(){
+  const stamp=DATA.plate.length+DATA.pitch.length*7+DATA.play.length*13;
+  if(PCT_SCALE && PCT_SCALE_N===stamp) return PCT_SCALE;
+  PCT_SCALE={}; PCT_SCALE_N=stamp;
+  const lists={};
+  const put=(key, v)=>{
+    if(v===null || v===undefined || !isFinite(v)) return;
+    (lists[key] || (lists[key]=[])).push(v);
+  };
+  try{
+    playerNames().forEach(name=>{
+      const pa=plateOf(name,"bat");
+      if(pa.length>=QUAL_PA){
+        const ps=pitchOf(name,"bat"), L=line(pa), S=summarize(ps);
+        const RV=batterRunValues(name);
+        put("bat_rv", RV.bat); put("run_rv", RV.run); put("field_rv", RV.field);
+        put("xwoba", S.pa ? (S.xbaSum+S.bb+S.hbp)/S.pa : null);
+        put("xba", S.xba); put("xslg", S.xslg); put("ev", S.ev);
+        put("barrel", S.barrel); put("hard", S.hard);
+        put("bat_speed", S.batSpeed); put("squared", S.squared);
+        put("chase", S.chase); put("whiff", S.whiff);
+        put("k", L.kRate); put("bb", L.bbRate);
+      }
+      const pp=plateOf(name,"pit");
+      if(pp.length>=20){
+        const ps=pitchOf(name,"pit"), L=pitcherLine(pp), S=summarize(ps);
+        const RV=pitchRunValues(ps);
+        put("pitch_rv", RV.pitching); put("fast_rv", RV.fast);
+        put("break_rv", RV.breaking); put("off_rv", RV.offspeed);
+        put("xera", xeraOf(S.pa ? (S.xbaSum+S.bb+S.hbp)/S.pa : null));
+        put("xba_p", S.xba); put("ev_p", S.ev); put("chase_p", S.chase);
+        put("whiff_p", S.whiff); put("k_p", L.kRate); put("bb_p", L.bbRate);
+        put("barrel_p", S.barrel); put("hard_p", S.hard); put("gb", S.gb);
+      }
+      const F=fieldingLine(playOf(name,"field"));
+      if(F.chances>=3){
+        put("range", F.range/F.chances);
+        put("arm_value", F.armValue===null ? null : F.armValue/Math.max(1,F.throws));
+      }
+      if(F.arm!==null && F.throws>=3) put("arm", F.arm);
+      const B=baserunLine(playOf(name,"run"));
+      if(B.plays>=3) put("baserun", B.runs/B.plays);
+    });
+  }catch(e){
+    // 途中で数えられない項目があっても、固定の目盛りで出せばよい
+  }
+  Object.keys(lists).forEach(key=>{
+    const list=lists[key].sort((a,b)=>a-b);
+    if(list.length<3) return;
+    // 小さいほど良い項目(三振率など)は、固定の目盛りの向きで見分ける
+    const fixed=SCALE[key];
+    const lowerBetter=fixed ? fixed[0]>fixed[1] : false;
+    const mid=quantile(list, 0.5);
+    const best=lowerBetter ? list[0] : list[list.length-1];
+    if(best===mid) return;
+    const span=(best-mid)/((PCT_TOP-PCT_MID)/100);
+    const lo=mid-span*(PCT_MID/100);
+    PCT_SCALE[key]=[lo, lo+span];
+  });
+  return PCT_SCALE;
+}
+
 function score(key,value){
   if(value===null||!isFinite(value)) return null;
-  if(RANK_KEYS.has(key)) return rankScore(key, value);
-  const s=SCALE[key];
+  const live=pctScale()[key];
+  if(!live && RANK_KEYS.has(key)) return rankScore(key, value);
+  const s=live || SCALE[key];
   if(!s) return null;
   const [lo,hi]=s;
   const raw=(value-lo)/(hi-lo)*100;
@@ -5158,9 +5231,11 @@ function sprayName(angle){
  * 打ち出し角と方向からの見当と違って、これは実際に起きたこと。
  */
 let PLAY_OWNER=null, PLAY_OWNER_N=-1;
+const PLAY_OWNER_KNOWN=new Map();
 function playOwners(){
   if(PLAY_OWNER && PLAY_OWNER_N===DATA.play.length) return PLAY_OWNER;
   PLAY_OWNER=new Map();
+  PLAY_OWNER_KNOWN.clear();
   // 打球ごとに、触った人を順番に並べる
   const touched=new Map();
   DATA.play.forEach(r=>{
@@ -5177,6 +5252,9 @@ function playOwners(){
     // ショートが弾いた当たりが「センターゴロ」になってしまう。
     const clean=list.find(x=>x.row.fumbled!==true);
     PLAY_OWNER.set(key, (clean||list[0]).row);
+    // 最初に触った人から順に分かっているか。1 番目が記録に無い(プレイヤーの野手など)と、
+    // 本当に最初に捕ったのが誰かは分からない
+    PLAY_OWNER_KNOWN.set(key, list[0].order===1);
   });
   PLAY_OWNER_N=DATA.play.length;
   return PLAY_OWNER;
@@ -5243,6 +5321,15 @@ function ownerOf(rec, row){
   return playOwners().get(game+"|"+pa) || null;
 }
 
+/** その打球を最初に完全捕球した人が、記録から確かに分かるか。 */
+function ownerKnown(rec, row){
+  const pa=(rec && rec.pa) ? String(rec.pa) : paIdOf(row);
+  if(!pa) return false;
+  const game=rec && rec.game ? String(rec.game) : String(row && row.game_id || "");
+  playOwners();
+  return PLAY_OWNER_KNOWN.get(game+"|"+pa)===true;
+}
+
 function fielderFromPlay(rec, row){
   const own=ownerOf(rec, row);
   return own ? (POS_JA[String(own.position)] || "") : "";
@@ -5288,12 +5375,22 @@ function resultText(result, rec, row){
     if(result==="GROUND_OUT") return at+"ゴロ";
     // 内野が捕った単打は内野安打。打球の方向ではなく、
     // 最初に完全捕球した人の守備位置で呼ぶ
-    // 内野の選手でも、外野まで抜けた球を追いかけて拾ったのなら内野安打ではない
-    const far=nz(own.distance);
-    if(result==="SINGLE" && own.caughtonfly!==true
+    // 内野の選手でも、外野まで抜けた球を追いかけて拾ったのなら内野安打ではない。
+    // 飛距離は 1 球ずつの記録のほうを見る(守備の記録の値は最初に跳ねた所まで)。
+    const far=rec ? distanceOf(rec) : nz(own.distance);
+    const known=ownerKnown(rec, row);
+    if(result==="SINGLE" && own.caughtonfly!==true && known
         && INFIELD_POS.has(String(own.position))
-        && !(far!==null && far>40)){
+        && !(far!==null && isFinite(far) && far>40)){
       return at+"内野安打";
+    }
+    // 外野手が最初に処理した安打は、その外野手の位置で呼ぶ(左安打・中二塁打など)
+    const OF_SIDE={LEFT_FIELDER:"左", CENTER_FIELDER:"中", RIGHT_FIELDER:"右"};
+    const side=OF_SIDE[String(own.position)];
+    if(side && known){
+      if(result==="SINGLE") return side+"安打";
+      if(result==="DOUBLE") return side+"二塁打";
+      if(result==="TRIPLE") return side+"三塁打";
     }
     if(result==="DOUBLE_PLAY") return at+"ゴロ併殺";
     if(result==="FLY_OUT"){
