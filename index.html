@@ -885,6 +885,9 @@ table.order tr.fill td{border:0; height:19px}
 
 /* 戦況変化の分岐点。押すと下に説明が出る */
 .moment{cursor:pointer}
+/* 山場の点数はカーソルを当てたときだけ出す */
+.moment text{opacity:0; pointer-events:none; transition:opacity .12s}
+.moment:hover text{opacity:1}
 .winnote{grid-column:1/-1; margin-top:6px; padding:7px 10px; border-radius:6px;
   background:var(--panel-2); border:1px solid var(--line-soft);
   font-size:12px; line-height:1.5; color:var(--muted); min-height:18px}
