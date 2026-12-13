@@ -5232,6 +5232,34 @@ function sprayName(angle){
  */
 let PLAY_OWNER=null, PLAY_OWNER_N=-1;
 const PLAY_OWNER_KNOWN=new Map();
+
+/**
+ * 守備の行の打席 ID。空なら、同じ回の 1 球ずつの記録から打球の数字で探す。
+ *
+ * <p>fix-playpa.js をかける前の csv でも、誰が処理したかを引けるようにするため。
+ * 同じ試合・同じ回・同じ表裏で、打球速度と角度がそろう打席を採る。
+ */
+let PLAY_PA=null, PLAY_PA_N=-1;
+function playPaOf(r){
+  if(r.pa) return String(r.pa);
+  const stamp=DATA.pitch.length;
+  if(!PLAY_PA || PLAY_PA_N!==stamp){
+    PLAY_PA=new Map(); PLAY_PA_N=stamp;
+    DATA.pitch.forEach(p=>{
+      if(!p.pa || p.call!=="IN_PLAY") return;
+      const k=[String(p.game), String(p.inning), isBottom(p)?"B":"T"].join("|");
+      (PLAY_PA.get(k) || PLAY_PA.set(k, []).get(k)).push(p);
+    });
+  }
+  const half=String(r.half||"").toUpperCase().startsWith("B") ? "B" : "T";
+  const list=PLAY_PA.get([String(r.game), String(r.inning), half].join("|"));
+  if(!list) return "";
+  const ev=nz(r.exitvelocity), la=nz(r.launchangle);
+  if(ev===null || la===null) return "";
+  const hit=list.find(p=>Math.abs(Number(p.exit_velocity)-ev)<0.35
+    && Math.abs(Number(p.launch_angle)-la)<0.35);
+  return hit ? String(hit.pa) : "";
+}
 function playOwners(){
   if(PLAY_OWNER && PLAY_OWNER_N===DATA.play.length) return PLAY_OWNER;
   PLAY_OWNER=new Map();
@@ -5239,10 +5267,11 @@ function playOwners(){
   // 打球ごとに、触った人を順番に並べる
   const touched=new Map();
   DATA.play.forEach(r=>{
-    if(r.kind!=="field" || !r.pa || !POS_LABEL[String(r.position||"")]) return;
+    const pa=playPaOf(r);
+    if(r.kind!=="field" || !pa || !POS_LABEL[String(r.position||"")]) return;
     const order=r.caughtonfly===true ? 1 : nz(r.touchorder);
     if(order===null || order<1) return;
-    const key=String(r.game)+"|"+String(r.pa);
+    const key=String(r.game)+"|"+pa;
     const list=touched.get(key) || touched.set(key, []).get(key);
     list.push({order, row:r});
   });

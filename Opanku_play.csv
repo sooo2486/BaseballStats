@@ -9,7 +9,7 @@
 2026091201,5,TOP,,spot,Opanku,,,,,,,,,,,,RIGHT_FIELDER,,,,,,,,,,,,,,,,,,,R
 2026111402,2,TOP,,spot,Opanku,,,,,,,,,,,,SHORTSTOP,,,,,,,,,,,,,,,,,,,R
 2026111402,3,TOP,,spot,Opanku,,,,,,,,,,,,SHORTSTOP,,,,,,,,,,,,,,,,,,,R
-2026111402,3,TOP,,field,Opanku,23,83,83,121.0,12.5,34.7,0-15/100-125,,,,,SHORTSTOP,2,471.6,-44.5,483.5,-20.0,false,false,true,false,false,1,171,108.9,true,false,false,false,,R
+2026111402,3,TOP,2026111402#16,field,Opanku,23,83,83,121.0,12.5,34.7,0-15/100-125,,,,,SHORTSTOP,2,471.6,-44.5,483.5,-20.0,false,false,true,false,false,1,171,108.9,true,false,false,false,,R
 2026111402,3,TOP,2026111402#17,field,Opanku,5,30,319,166.9,-2.1,10.9,LT0/150-175,,,,,SHORTSTOP,1,470.5,-44.6,456.6,-18.5,false,false,true,false,false,4,36,125.3,true,true,false,false,,R
 2026111402,3,TOP,2026111402#18,field,Opanku,4,57,95,151.2,-6.3,8.3,LT0/150-175,,,,,SHORTSTOP,1,468.6,-43.4,456.2,-15.5,false,false,true,false,false,0,27,127.2,false,false,false,true,,R
 2026111402,4,TOP,,spot,Opanku,,,,,,,,,,,,SHORTSTOP,,,,,,,,,,,,,,,,,,,R
@@ -17,10 +17,10 @@
 2026111402,5,TOP,2026111402#32,field,Opanku,3,35,35,187.4,-20.0,5.0,LT0/175-200,,,,,SHORTSTOP,1,468.5,-43.6,452.2,-14.2,false,false,true,false,false,1,45,124.0,true,false,false,true,,R
 2026111402,5,BOTTOM,2026111402#34,run,Opanku,2,56,112,99.8,-67.7,0.6,LT0/LT100,0,0,true,0.00,,,,,,,,,,,,,,,false,,,FORCE,R
 2026121201,1,TOP,,spot,Opanku,,,,,,,,,,,,SHORTSTOP,,,,,,,,,,,,,,,,,,,R
-2026121201,1,TOP,,field,Opanku,23,68,288,153.5,9.4,44.2,0-15/150-175,,,,,SHORTSTOP,,467.0,-43.6,484.9,-37.2,false,false,false,false,false,4,-1,,true,false,false,false,,R
+2026121201,1,TOP,2026121201#3,field,Opanku,23,68,288,153.5,9.4,44.2,0-15/150-175,,,,,SHORTSTOP,,467.0,-43.6,484.9,-37.2,false,false,false,false,false,4,-1,,true,false,false,false,,R
 2026121201,1,TOP,2026121201#6,field,Opanku,16,16,16,206.0,7.9,44.1,0-15/200+,,,,,SHORTSTOP,1,468.4,-50.8,468.7,-49.6,true,false,true,true,false,0,-1,128.4,false,true,false,false,,R
 2026121201,2,TOP,,spot,Opanku,,,,,,,,,,,,SHORTSTOP,,,,,,,,,,,,,,,,,,,R
-2026121201,2,TOP,,field,Opanku,14,80,80,165.8,4.4,28.7,0-15/150-175,,,,,SHORTSTOP,2,469.3,-52.0,478.1,-17.2,false,false,false,false,false,2,-1,,false,false,false,false,,R
+2026121201,2,TOP,2026121201#15,field,Opanku,14,80,80,165.8,4.4,28.7,0-15/150-175,,,,,SHORTSTOP,2,469.3,-52.0,478.1,-17.2,false,false,false,false,false,2,-1,,false,false,false,false,,R
 2026121201,3,TOP,,spot,Opanku,,,,,,,,,,,,SHORTSTOP,,,,,,,,,,,,,,,,,,,R
 2026121201,3,TOP,2026121201#24,field,Opanku,120,120,120,162.4,64.6,62.5,45+/150-175,,,,,SHORTSTOP,2,471.7,-50.4,472.4,-68.1,true,false,false,true,false,0,-1,,true,false,false,false,,R
 2026121201,3,BOTTOM,2026121201#27,run,Opanku,-1,-1,-1,93.5,84.1,,45+/LT100,0,0,false,0.00,,,,,,,,,,,,,,,false,,,,R,
@@ -40,7 +40,7 @@
 2026121202,5,TOP,2026121202#77,run,Opanku,60,-1,-1,181.4,14.5,109.3,0-15/175-200,1,1,false,0.00,,,,,,,,,,,,,,,false,,,,R,
 2026121202,5,TOP,2026121202#79,run,Opanku,-1,-1,-1,185.4,25.9,,15-30/175-200,3,4,false,0.00,,,,,,,,,,,,,,,false,,,,R,
 2026121202,5,BOTTOM,,spot,Opanku,,,,,,,,,,,,THIRD_BASEMAN,,,,,,,,,,,,,,,,,,,R
-2026121203,1,TOP,,run,Opanku,24,44,134,216.8,6.8,62.1,0-15/200+,0,1,false,0.00,,,,,,,,,,,,,,,false,,,,R,
+2026121203,1,TOP,2026121203#2,run,Opanku,24,44,134,216.8,6.8,62.1,0-15/200+,0,1,false,0.00,,,,,,,,,,,,,,,false,,,,R,
 2026121203,1,TOP,2026121203#3,run,Opanku,80,-1,-1,179.1,25.5,121.6,15-30/175-200,1,4,false,0.00,,,,,,,,,,,,,,,false,,,,R,
 2026121203,1,TOP,2026121203#7,run,Opanku,44,52,52,168.4,15.6,80.0,15-30/150-175,0,1,false,0.00,,,,,,,,,,,,,,,false,,,,R,
 2026121203,1,TOP,2026121203#8,run,Opanku,24,78,166,163.0,9.4,48.9,0-15/150-175,1,2,false,0.00,,,,,,,,,,,,,,,false,,,,R,
@@ -51,12 +51,12 @@
 2026121203,2,BOTTOM,2026121203#28,field,Opanku,3,45,45,172.8,-27.4,3.0,LT0/150-175,,,,,SHORTSTOP,1,543.3,1520.2,503.1,1502.0,false,false,true,false,false,2,77,126.6,false,false,false,false,,R
 2026121203,2,BOTTOM,2026121203#29,field,Opanku,69,212,212,190.0,23.1,119.2,15-30/175-200,,,,,SHORTSTOP,1,542.1,1520.3,557.8,1605.0,false,false,false,false,false,6,-1,,false,false,false,false,,R
 2026121203,2,BOTTOM,2026121203#32,field,Opanku,116,116,116,144.0,69.8,36.0,45+/125-150,,,,,SHORTSTOP,1,543.7,1517.3,529.8,1521.3,false,true,true,true,false,3,110,127.5,false,false,true,false,,R
-2026121203,3,TOP,,run,Opanku,8,99,164,202.9,0.5,19.3,0-15/200+,0,1,false,0.00,,,,,,,,,,,,,,,false,,,,R,
+2026121203,3,TOP,2026121203#36,run,Opanku,8,99,164,202.9,0.5,19.3,0-15/200+,0,1,false,0.00,,,,,,,,,,,,,,,false,,,,R,
 2026121203,3,BOTTOM,,spot,Opanku,,,,,,,,,,,,SHORTSTOP,,,,,,,,,,,,,,,,,,,R
 2026121203,3,BOTTOM,2026121203#38,field,Opanku,61,225,225,194.3,19.6,114.7,15-30/175-200,,,,,SHORTSTOP,1,540.6,1517.8,580.2,1583.0,false,false,false,false,false,2,-1,,false,false,false,false,,R
-2026121203,3,BOTTOM,,field,Opanku,100,292,292,163.7,28.5,118.7,15-30/150-175,,,,,SHORTSTOP,1,533.9,1518.0,579.8,1588.8,false,false,false,false,false,4,-1,,false,false,false,false,,R
+2026121203,3,BOTTOM,2026121203#39,field,Opanku,100,292,292,163.7,28.5,118.7,15-30/150-175,,,,,SHORTSTOP,1,533.9,1518.0,579.8,1588.8,false,false,false,false,false,4,-1,,false,false,false,false,,R
 2026121203,3,BOTTOM,2026121203#40,field,Opanku,33,47,201,178.6,12.4,68.4,0-15/175-200,,,,,SHORTSTOP,,537.9,1518.2,552.6,1544.8,false,false,false,false,false,1,-1,,true,false,false,false,,R
 2026121203,3,BOTTOM,2026121203#41,field,Opanku,43,193,193,208.2,12.5,97.7,0-15/200+,,,,,SHORTSTOP,,540.6,1519.9,586.8,1546.4,false,false,false,false,false,4,-1,,true,false,false,false,,R
 2026121203,4,TOP,2026121203#46,run,Opanku,-1,-1,-1,176.8,31.6,,30-45/175-200,0,4,false,0.00,,,,,,,,,,,,,,,false,,,,R,
 2026121203,4,BOTTOM,,spot,Opanku,,,,,,,,,,,,SHORTSTOP,,,,,,,,,,,,,,,,,,,R
-2026121203,5,TOP,,run,Opanku,14,33,60,155.0,5.9,29.2,0-15/150-175,0,0,true,0.00,,,,,,,,,,,,,,,false,,,FORCE,R,
+2026121203,5,TOP,2026121203#54,run,Opanku,14,33,60,155.0,5.9,29.2,0-15/150-175,0,0,true,0.00,,,,,,,,,,,,,,,false,,,FORCE,R,
