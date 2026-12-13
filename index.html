@@ -732,7 +732,7 @@ table.mix td.tname i{display:inline-block; width:4px; height:14px; border-radius
 .mukey i.strike{background:#f5c518}
 .mukey i.ball{background:#2f9e4f}
 .mukey i.hit{background:#1f6fd0}
-.mukey i.inplay{background:#d9463f}
+.mukey i.inplay{background:#ff0000}
 .mukey i.homer{background:#e0109c}
 .mulist{list-style:none; margin:0; padding:0; display:flex; flex-direction:column; gap:4px;
   max-height:320px; overflow:auto}
@@ -756,14 +756,14 @@ table.mix td.tname i{display:inline-block; width:4px; height:14px; border-radius
 .pazone .pd{stroke:#fff; stroke-width:2}
 .pazone .pd.strike{fill:#f5c518}
 .pazone .pd.ball{fill:#2f9e4f}
-.pazone .pd.inplay{fill:#d9463f}
+.pazone .pd.inplay{fill:#ff0000}
 .pazone .pd.hit{fill:#1f6fd0}
 .pazone .pd.homer{fill:#e0109c}
 /* 投球分布も同じ色 */
 #loc .pd{stroke:var(--panel); stroke-width:1}
 #loc .pd.strike{fill:#f5c518}
 #loc .pd.ball{fill:#2f9e4f}
-#loc .pd.inplay{fill:#d9463f}
+#loc .pd.inplay{fill:#ff0000}
 #loc .pd.hit{fill:#1f6fd0}
 #loc .pd.homer{fill:#e0109c}
 .pazone .pn{font-size:14px; font-weight:700; fill:#11161d; pointer-events:none;
@@ -782,7 +782,7 @@ table.mix td.tname i{display:inline-block; width:4px; height:14px; border-radius
   font-size:12px; font-style:normal; border:2px solid #fff}
 .pnum.strike{background:#f5c518}
 .pnum.ball{background:#2f9e4f; color:#fff}
-.pnum.inplay{background:#d9463f; color:#fff}
+.pnum.inplay{background:#ff0000; color:#fff}
 .pnum.hit{background:#1f6fd0; color:#fff}
 .pnum.homer{background:#e0109c; color:#fff}
 .palist2 .ptype{white-space:nowrap; overflow:hidden; text-overflow:ellipsis}
@@ -7787,7 +7787,7 @@ function pitcherView(){
       </div>
       <p class="note" style="padding:9px 0 0">
         捕手目線。太枠がストライクゾーン。チェックした球種だけ出ます。
-        色は<b style="color:#c9a000">ストライク</b>・<b style="color:#2f9e4f">ボール</b>・<b style="color:#1f6fd0">安打</b>・<b style="color:#e0109c">本塁打</b>・<b style="color:#d9463f">アウト</b>。
+        色は<b style="color:#c9a000">ストライク</b>・<b style="color:#2f9e4f">ボール</b>・<b style="color:#1f6fd0">安打</b>・<b style="color:#e0109c">本塁打</b>・<b style="color:#ff0000">アウト</b>。
         ○ファストボール・↑ライズ・◇そのほかの速球系、変化球は曲がる向きへ尖った形。</p>
     </div></section>
     <section><div class="pad">
@@ -9394,7 +9394,7 @@ function statsView(){
         </div>
         <p class="note" style="padding:9px 0 0">
           投げた人ぜんぶぶん。捕手目線。太枠がストライクゾーン。チェックした球種だけ出ます。
-          色は<b style="color:#c9a000">ストライク</b>・<b style="color:#2f9e4f">ボール</b>・<b style="color:#1f6fd0">安打</b>・<b style="color:#e0109c">本塁打</b>・<b style="color:#d9463f">アウト</b>。
+          色は<b style="color:#c9a000">ストライク</b>・<b style="color:#2f9e4f">ボール</b>・<b style="color:#1f6fd0">安打</b>・<b style="color:#e0109c">本塁打</b>・<b style="color:#ff0000">アウト</b>。
           ○ファストボール・↑ライズ・◇そのほかの速球系、変化球は曲がる向きへ尖った形。</p>
       </div>
     </div>
@@ -10163,10 +10163,15 @@ function finishLoad(skipped){
 document.addEventListener("change",e=>{
   const box=e.target.closest ? e.target.closest(".locpick input") : null;
   if(!box) return;
+  // 統計の画面はリーグ全体の図。描いた時と同じく、その間だけ全体に差し替える。
+  // (差し替えずに描くと、いま選んでいる選手の球で描き直してしまい、何も出ない)
+  const keep=PLAYER;
+  if(VIEW==="stats") PLAYER=ALL_PLAYERS;
   const shown=LOC_SHOW.get(PLAYER) || new Set();
   if(box.checked) shown.add(box.dataset.type); else shown.delete(box.dataset.type);
   LOC_SHOW.set(PLAYER, shown);
   drawLoc();
+  PLAYER=keep;
 });
 document.getElementById("viewTabs").addEventListener("click",e=>{
   const t=e.target.closest(".tab"); if(!t) return;
