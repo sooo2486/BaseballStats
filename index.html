@@ -733,7 +733,7 @@ table.mix td.tname i{display:inline-block; width:4px; height:14px; border-radius
 .mukey i.ball{background:#2f9e4f}
 .mukey i.hit{background:#1f6fd0}
 .mukey i.inplay{background:#ff0000}
-.mukey i.homer{background:#e0109c}
+.mukey i.homer{background:#f000e0}
 .mulist{list-style:none; margin:0; padding:0; display:flex; flex-direction:column; gap:4px;
   max-height:320px; overflow:auto}
 .mulist li{display:grid; grid-template-columns:minmax(0,1fr) auto auto; gap:10px;
@@ -758,14 +758,14 @@ table.mix td.tname i{display:inline-block; width:4px; height:14px; border-radius
 .pazone .pd.ball{fill:#2f9e4f}
 .pazone .pd.inplay{fill:#ff0000}
 .pazone .pd.hit{fill:#1f6fd0}
-.pazone .pd.homer{fill:#e0109c}
+.pazone .pd.homer{fill:#f000e0}
 /* 投球分布も同じ色 */
 #loc .pd{stroke:var(--panel); stroke-width:1}
 #loc .pd.strike{fill:#f5c518}
 #loc .pd.ball{fill:#2f9e4f}
 #loc .pd.inplay{fill:#ff0000}
 #loc .pd.hit{fill:#1f6fd0}
-#loc .pd.homer{fill:#e0109c}
+#loc .pd.homer{fill:#f000e0}
 .pazone .pn{font-size:14px; font-weight:700; fill:#11161d; pointer-events:none;
   font-family:"Barlow Condensed",sans-serif}
 
@@ -784,7 +784,7 @@ table.mix td.tname i{display:inline-block; width:4px; height:14px; border-radius
 .pnum.ball{background:#2f9e4f; color:#fff}
 .pnum.inplay{background:#ff0000; color:#fff}
 .pnum.hit{background:#1f6fd0; color:#fff}
-.pnum.homer{background:#e0109c; color:#fff}
+.pnum.homer{background:#f000e0; color:#fff}
 .palist2 .ptype{white-space:nowrap; overflow:hidden; text-overflow:ellipsis}
 .palist2 .pspd{font-family:"Roboto Mono",monospace; font-size:11.5px;
   text-align:right; white-space:nowrap}
@@ -5758,7 +5758,7 @@ function paZone(pitches, row, lefty, opt){
  *
  * <ul>
  *   <li>ファストボール(ストレート)は丸</li>
- *   <li>ライズボールは上向きの矢印</li>
+ *   <li>ライズボールは上向きの五角形</li>
  *   <li>そのほかの速球系(ツーシームなど)はひし形</li>
  *   <li>変化球は曲がる向きへ尖らせる。同じ向きの球種が重なったら、
  *       使用率の高い順に五角形・三角形・矢印と形を変える</li>
@@ -5771,7 +5771,7 @@ function pitchShapes(rows){
   typeUsage(rows).forEach(t=>{
     const name=t.name;
     if(name==="ファストボール" || name==="ストレート"){ out[name]={kind:"circle"}; return; }
-    if(name==="ライズボール"){ out[name]={kind:"arrow", dir:"up"}; return; }
+    if(name==="ライズボール"){ out[name]={kind:"pentagon", dir:"up"}; return; }
     const same=rows.filter(r=>(r.type||"Normal")===name);
     const dir=breakDirection(name, same);
     if(STRAIGHT.indexOf(name)>=0 || dir==="up"){ out[name]={kind:"diamond"}; return; }
@@ -7787,8 +7787,8 @@ function pitcherView(){
       </div>
       <p class="note" style="padding:9px 0 0">
         捕手目線。太枠がストライクゾーン。チェックした球種だけ出ます。
-        色は<b style="color:#c9a000">ストライク</b>・<b style="color:#2f9e4f">ボール</b>・<b style="color:#1f6fd0">安打</b>・<b style="color:#e0109c">本塁打</b>・<b style="color:#ff0000">アウト</b>。
-        ○ファストボール・↑ライズ・◇そのほかの速球系、変化球は曲がる向きへ尖った形。</p>
+        色は<b style="color:#c9a000">ストライク</b>・<b style="color:#2f9e4f">ボール</b>・<b style="color:#1f6fd0">安打</b>・<b style="color:#f000e0">本塁打</b>・<b style="color:#ff0000">アウト</b>。
+        ○ファストボール・上向き五角形がライズ・◇そのほかの速球系、変化球は曲がる向きへ尖った形。</p>
     </div></section>
     <section><div class="pad">
       <div class="head">球種別コース<small>使用率上位 4 球種</small></div>
@@ -9394,8 +9394,8 @@ function statsView(){
         </div>
         <p class="note" style="padding:9px 0 0">
           投げた人ぜんぶぶん。捕手目線。太枠がストライクゾーン。チェックした球種だけ出ます。
-          色は<b style="color:#c9a000">ストライク</b>・<b style="color:#2f9e4f">ボール</b>・<b style="color:#1f6fd0">安打</b>・<b style="color:#e0109c">本塁打</b>・<b style="color:#ff0000">アウト</b>。
-          ○ファストボール・↑ライズ・◇そのほかの速球系、変化球は曲がる向きへ尖った形。</p>
+          色は<b style="color:#c9a000">ストライク</b>・<b style="color:#2f9e4f">ボール</b>・<b style="color:#1f6fd0">安打</b>・<b style="color:#f000e0">本塁打</b>・<b style="color:#ff0000">アウト</b>。
+          ○ファストボール・上向き五角形がライズ・◇そのほかの速球系、変化球は曲がる向きへ尖った形。</p>
       </div>
     </div>
   </div></section>
