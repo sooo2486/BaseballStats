@@ -6267,7 +6267,12 @@ function plateBackground(name){
   const count={};
   // 守った回の数で並べる。守備の記録の spot 行が「その回にそこを守った」1 行。
   // spot が無い昔の記録は、打球に関わった回数で代わりに数える。
-  const spots=playOf(name,"spot");
+  // 投手の spot は、その回に本当に投げた打席があるときだけ数える。
+  // 試合の始まりに、攻撃側の選手まで「投手」で 1 行書かれていることがある
+  const threw=new Set(plateOf(name,"pit").map(r=>
+    [String(r.game_id), String(r.inning), isBottom(r)].join("|")));
+  const spots=playOf(name,"spot").filter(r=>String(r.position)!=="PITCHER"
+    || threw.has([String(r.game), String(r.inning), isBottom(r)].join("|")));
   (spots.length ? spots : playOf(name,"field")).forEach(r=>{
     const role=roleOf(String(r.position||""));
     count[role]=(count[role]||0)+1;
