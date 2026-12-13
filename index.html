@@ -733,6 +733,7 @@ table.mix td.tname i{display:inline-block; width:4px; height:14px; border-radius
 .mukey i.ball{background:#2f9e4f}
 .mukey i.hit{background:#1f6fd0}
 .mukey i.inplay{background:#d9463f}
+.mukey i.homer{background:#e0109c}
 .mulist{list-style:none; margin:0; padding:0; display:flex; flex-direction:column; gap:4px;
   max-height:320px; overflow:auto}
 .mulist li{display:grid; grid-template-columns:minmax(0,1fr) auto auto; gap:10px;
@@ -757,6 +758,14 @@ table.mix td.tname i{display:inline-block; width:4px; height:14px; border-radius
 .pazone .pd.ball{fill:#2f9e4f}
 .pazone .pd.inplay{fill:#d9463f}
 .pazone .pd.hit{fill:#1f6fd0}
+.pazone .pd.homer{fill:#e0109c}
+/* 投球分布も同じ色 */
+#loc .pd{stroke:var(--panel); stroke-width:1}
+#loc .pd.strike{fill:#f5c518}
+#loc .pd.ball{fill:#2f9e4f}
+#loc .pd.inplay{fill:#d9463f}
+#loc .pd.hit{fill:#1f6fd0}
+#loc .pd.homer{fill:#e0109c}
 .pazone .pn{font-size:14px; font-weight:700; fill:#11161d; pointer-events:none;
   font-family:"Barlow Condensed",sans-serif}
 
@@ -775,6 +784,7 @@ table.mix td.tname i{display:inline-block; width:4px; height:14px; border-radius
 .pnum.ball{background:#2f9e4f; color:#fff}
 .pnum.inplay{background:#d9463f; color:#fff}
 .pnum.hit{background:#1f6fd0; color:#fff}
+.pnum.homer{background:#e0109c; color:#fff}
 .palist2 .ptype{white-space:nowrap; overflow:hidden; text-overflow:ellipsis}
 .palist2 .pspd{font-family:"Roboto Mono",monospace; font-size:11.5px;
   text-align:right; white-space:nowrap}
@@ -954,6 +964,10 @@ tr.jumppa:hover{background:var(--panel-2)}
 .loclegend{display:flex; flex-direction:column; gap:5px; font-size:11px; padding-top:6px}
 .loclegend span{display:flex; align-items:center; gap:6px; white-space:nowrap}
 .loclegend i{width:11px; height:11px; border-radius:99px; flex:none}
+.locpick{display:flex; align-items:center; gap:5px; white-space:nowrap; cursor:pointer}
+.locpick input{margin:0}
+.locpick svg{flex:none}
+.locpick small{color:var(--muted); font-size:10px}
 
 /* heat charts */
 .heats{display:grid; grid-template-columns:1fr 1fr; gap:12px}
@@ -5192,14 +5206,23 @@ function winChart(rows){
       <path d="${line}" fill="none" stroke="var(--text)" stroke-width="2"
         stroke-linejoin="round"/>
       ${bigMoments(path).map(m=>{
-        const note=playNote(m.row, m.delta);
+        // その打席が終わった時点の点数(先攻-後攻)を丸に添える
+        const after=path[m.at+1];
+        const score=after.top+"-"+after.bottom;
+        const note=playNote(m.row, m.delta)+" ｜ "+score;
+        const cx=x(m.at+1), cy=y(after.p);
+        // 上の端に近ければ下に、それ以外は上に書く
+        const ty=cy<pad+18 ? cy+20 : cy-11;
         return `<g class="moment" data-note="${esc(note)}">
-        <circle cx="${x(m.at+1).toFixed(1)}" cy="${y(path[m.at+1].p).toFixed(1)}" r="16"
+        <circle cx="${cx.toFixed(1)}" cy="${cy.toFixed(1)}" r="16"
           fill="transparent"/>
-        <circle cx="${x(m.at+1).toFixed(1)}" cy="${y(path[m.at+1].p).toFixed(1)}" r="6"
+        <circle cx="${cx.toFixed(1)}" cy="${cy.toFixed(1)}" r="6"
           fill="${m.delta>0 ? "var(--hot)" : "var(--cold)"}"
           stroke="var(--panel)" stroke-width="2">
           <title>${esc(note)}</title></circle>
+        <text x="${cx.toFixed(1)}" y="${ty.toFixed(1)}" text-anchor="middle" font-size="11"
+          font-weight="700" fill="var(--text)" stroke="var(--panel)" stroke-width="3"
+          paint-order="stroke">${score}</text>
       </g>`;}).join("")}
       <text x="${pad-4}" y="${(y(1)+4).toFixed(1)}" text-anchor="end" font-size="10"
         fill="var(--muted)">100%</text>
@@ -5484,6 +5507,8 @@ function outsBefore(rows){
 function pitchTone(row, last, result){
   const call=String(row.call||"");
   if(call==="IN_PLAY" || (last && row.contact===true)){
+    // 本塁打だけは別の色(マゼンタ)
+    if(result==="HOME_RUN") return "homer";
     return HIT.has(result) ? "hit" : "inplay";
   }
   if(call==="BALL") return "ball";
@@ -5492,6 +5517,7 @@ function pitchTone(row, last, result){
   // 四球の決め球を黄色(ストライク)で出すと、見た目が食い違う。
   if(!last) return "strike";
   if(result==="WALK" || result==="HIT_BY_PITCH") return "ball";
+  if(result==="HOME_RUN") return "homer";
   if(HIT.has(result)) return "hit";
   if(result==="STRIKE_OUT") return "strike";
   return "inplay";
@@ -5727,6 +5753,79 @@ function paZone(pitches, row, lefty, opt){
   return `<svg class="pazone" viewBox="0 0 ${W} ${H}" width="100%">${g}</svg>`;
 }
 
+/**
+ * 投球分布で使う、球種ごとの印の形。
+ *
+ * <ul>
+ *   <li>ファストボール(ストレート)は丸</li>
+ *   <li>ライズボールは上向きの矢印</li>
+ *   <li>そのほかの速球系(ツーシームなど)はひし形</li>
+ *   <li>変化球は曲がる向きへ尖らせる。同じ向きの球種が重なったら、
+ *       使用率の高い順に五角形・三角形・矢印と形を変える</li>
+ * </ul>
+ *
+ * @return 球種名 → {kind, dir}
+ */
+function pitchShapes(rows){
+  const out={}, used={};
+  typeUsage(rows).forEach(t=>{
+    const name=t.name;
+    if(name==="ファストボール" || name==="ストレート"){ out[name]={kind:"circle"}; return; }
+    if(name==="ライズボール"){ out[name]={kind:"arrow", dir:"up"}; return; }
+    const same=rows.filter(r=>(r.type||"Normal")===name);
+    const dir=breakDirection(name, same);
+    if(STRAIGHT.indexOf(name)>=0 || dir==="up"){ out[name]={kind:"diamond"}; return; }
+    const k=used[dir]||0;
+    used[dir]=k+1;
+    out[name]={kind:["pentagon","triangle","arrow"][k%3], dir};
+  });
+  return out;
+}
+
+/** 印 1 つの SVG。flip は左投手の向き(左右を入れ替える)。 */
+function pitchShapeSvg(shape, cx, cy, r, attrs, flip){
+  const a=attrs||"";
+  if(!shape || shape.kind==="circle"){
+    return `<circle cx="${cx.toFixed(1)}" cy="${cy.toFixed(1)}" r="${r}" ${a}/>`;
+  }
+  if(shape.kind==="diamond"){
+    const d=r*1.15;
+    return `<polygon points="${cx},${(cy-d).toFixed(1)} ${(cx+d).toFixed(1)},${cy} ${cx},${(cy+d).toFixed(1)} ${(cx-d).toFixed(1)},${cy}" ${a}/>`;
+  }
+  const raw=BREAK_DEG[shape.dir]===undefined ? 90 : BREAK_DEG[shape.dir];
+  const deg=flip ? 180-raw : raw;
+  const R=r+1.5;
+  if(shape.kind==="pentagon") return `<polygon points="${pitchTip(cx, cy, R, deg)}" ${a}/>`;
+  const rad=deg*Math.PI/180, ux=Math.cos(rad), uy=Math.sin(rad), vx=-uy, vy=ux;
+  const at=(along, side)=>(cx+ux*along+vx*side).toFixed(1)+","+(cy+uy*along+vy*side).toFixed(1);
+  if(shape.kind==="triangle"){
+    return `<polygon points="${[at(R,0), at(-R*0.7, R*0.85), at(-R*0.7, -R*0.85)].join(" ")}" ${a}/>`;
+  }
+  // 矢印。頭と細い胴
+  return `<polygon points="${[at(R,0), at(0.05*R, 0.9*R), at(0.05*R, 0.34*R), at(-R, 0.34*R),
+    at(-R, -0.34*R), at(0.05*R, -0.34*R), at(0.05*R, -0.9*R)].join(" ")}" ${a}/>`;
+}
+
+/** 投球分布で見せる球種。選手ごとに覚える。最初は一番多い球種だけ。 */
+const LOC_SHOW=new Map();
+function locShown(rows){
+  if(!LOC_SHOW.has(PLAYER)){
+    const top=typeUsage(rows)[0];
+    LOC_SHOW.set(PLAYER, new Set(top ? [top.name] : []));
+  }
+  return LOC_SHOW.get(PLAYER);
+}
+
+/** 投球分布の横に置く、球種のチェック欄。印の形も一緒に見せる。 */
+function locLegend(rows){
+  const shapes=pitchShapes(rows), shown=locShown(rows);
+  const flip=PLAYER!==ALL_PLAYERS && throwHandOf(PLAYER)==="L";
+  return typeUsage(rows).slice(0,12).map(t=>`<label class="locpick">
+      <input type="checkbox" data-type="${esc(t.name)}" ${shown.has(t.name)?"checked":""}>
+      <svg viewBox="0 0 16 16" width="15" height="15">${pitchShapeSvg(shapes[t.name], 8, 8, 4.6,
+        'fill="var(--text)" fill-opacity="0.8"', flip)}</svg>${esc(t.name)}<small>${t.n}</small></label>`).join("");
+}
+
 /** 変化の向きごとの角度(度。0 が右、下が正)。能力画面の図と同じ。 */
 const BREAK_DEG={up:-90, upRight:-45, right:0, lowRight:45,
   down:90, lowLeft:135, left:180, upLeft:-135};
@@ -5844,6 +5943,7 @@ function matchupView(){
       <span><i class="strike"></i>ストライク ${tally("strike")}</span>
       <span><i class="ball"></i>ボール ${tally("ball")}</span>
       <span><i class="hit"></i>安打 ${tally("hit")}</span>
+      <span><i class="homer"></i>本塁打 ${tally("homer")}</span>
       <span><i class="inplay"></i>アウト ${tally("inplay")}</span>
     </div>
     <div class="note">丸は直球系、尖った形は変化球(尖った先が曲がる向き)。捕手目線</div>`;
@@ -7680,12 +7780,12 @@ function pitcherView(){
       <div class="head">投球位置<small>${located(ps).length} 球</small></div>
       <div class="locwrap">
         <svg id="loc" viewBox="0 0 250 270" role="img" aria-label="投球の位置" style="flex:1"></svg>
-        <div class="loclegend">${typeUsage(ps).slice(0,7).map((t,i)=>
-          `<span><i style="background:${TYPE_COLORS[i%TYPE_COLORS.length]}"></i>${esc(t.name)}</span>`).join("")}
-        </div>
+        <div class="loclegend">${locLegend(ps)}</div>
       </div>
       <p class="note" style="padding:9px 0 0">
-        捕手目線。太枠がストライクゾーン。丸の色が球種。</p>
+        捕手目線。太枠がストライクゾーン。チェックした球種だけ出ます。
+        色は<b style="color:#c9a000">ストライク</b>・<b style="color:#2f9e4f">ボール</b>・<b style="color:#1f6fd0">安打</b>・<b style="color:#e0109c">本塁打</b>・<b style="color:#d9463f">アウト</b>。
+        ○ファストボール・↑ライズ・◇そのほかの速球系、変化球は曲がる向きへ尖った形。</p>
     </div></section>
     <section><div class="pad">
       <div class="head">球種別コース<small>使用率上位 4 球種</small></div>
@@ -7757,19 +7857,25 @@ function drawLoc(){
   g+=`<path d="M ${cx-26} ${hp} L ${cx+26} ${hp} L ${cx+26} ${hp+9}
       L ${cx} ${hp+16} L ${cx-26} ${hp+9} Z"
       fill="none" stroke="var(--line)"/>`;
-  // 球種ごとに色を振る。使用率の並びは球種別コースと同じ。
-  const order={};
-  typeUsage(pitchOf(PLAYER,"pit")).forEach((t,i)=>{ order[t.name]=i; });
+  // チェックを入れた球種だけを、球種ごとの形で打つ(色では分けない)
+  const all=pitchOf(PLAYER,"pit");
+  const shapes=pitchShapes(all), shown=locShown(all);
+  const flip=PLAYER!==ALL_PLAYERS && throwHandOf(PLAYER)==="L";
+  let n=0;
   rows.forEach(r=>{
-    const i=order[r.type||"Normal"]||0;
-    const color=TYPE_COLORS[i%TYPE_COLORS.length];
+    const name=r.type||"Normal";
+    if(!shown.has(name)) return;
+    n++;
     const x=X(Number(r.plate_x)), y=Y(Number(r.plate_y));
-    g+=`<circle cx="${x.toFixed(1)}" cy="${y.toFixed(1)}" r="4.6"
-        fill="${color}" stroke="var(--panel)" stroke-width="1.2" fill-opacity="0.85">
-        <title>${esc(r.type||"Normal")} ${f1(Number(r.velocity))}km/h / ${JA[r.call]||r.call||""}</title>
-      </circle>`;
+    // 色はストライク・ボール・安打・本塁打・アウト。対戦成績の図と同じ
+    const tone=pitchTone(r, !!r.result, r.result);
+    g+=`<g>${pitchShapeSvg(shapes[name], x, y, 4.4, 'class="pd '+tone+'" fill-opacity="0.88"', flip)}
+        <title>${esc(name)} ${f1(Number(r.velocity))}km/h / ${JA[r.call]||r.call||""}</title></g>`;
   });
-  svg.innerHTML=g || '<text x="125" y="140" text-anchor="middle" fill="var(--muted)" font-size="12">位置の記録がありません</text>';
+  if(!n){
+    g+='<text x="125" y="268" text-anchor="middle" fill="var(--muted)" font-size="11">右の球種にチェックを入れると表示します</text>';
+  }
+  svg.innerHTML=g;
 }
 /**
  * 球種ごとのコースを塗り分ける。
@@ -9281,12 +9387,12 @@ function statsView(){
         <div class="locwrap">
           <svg id="loc" viewBox="0 0 250 270" role="img" aria-label="投球の位置"
             style="flex:1"></svg>
-          <div class="loclegend">${typeUsage(pps).slice(0,7).map((t,i)=>
-            `<span><i style="background:${TYPE_COLORS[i%TYPE_COLORS.length]}"></i>${esc(t.name)}</span>`).join("")}
-          </div>
+          <div class="loclegend">${locLegend(pps)}</div>
         </div>
         <p class="note" style="padding:9px 0 0">
-          投げた人ぜんぶぶん。捕手目線。太枠がストライクゾーン。丸の色が球種。</p>
+          投げた人ぜんぶぶん。捕手目線。太枠がストライクゾーン。チェックした球種だけ出ます。
+          色は<b style="color:#c9a000">ストライク</b>・<b style="color:#2f9e4f">ボール</b>・<b style="color:#1f6fd0">安打</b>・<b style="color:#e0109c">本塁打</b>・<b style="color:#d9463f">アウト</b>。
+          ○ファストボール・↑ライズ・◇そのほかの速球系、変化球は曲がる向きへ尖った形。</p>
       </div>
     </div>
   </div></section>
@@ -9884,7 +9990,7 @@ async function bootFromData(){
   // 置き場所が変わっても拾えるよう、いくつか当たってみる。
   // 手元では site/ に入れていても、公開先では直下に並べていることがある。
   // site/ を先に見る。古い写しが直下に残っていると、そちらに引っぱられるため。
-  const WHERE_FILE=["site/", "csv/", "", "data/"];
+  const WHERE_FILE=["", "編集用/", "編集用/result/", "編集用/record/", "site/", "csv/", "data/"];
   // 一度どこで見つかったかを覚えておき、次からはそこだけ見る。
   // 毎回 3 か所当たると、ファイルの数だけ無駄な 404 が積み上がる。
   let goodDir=null;
@@ -10050,6 +10156,15 @@ function finishLoad(skipped){
     + (skipped ? ` (同名  件は読み飛ばし)` : "");
   render();
 }
+// 投球分布の球種のチェック。図だけ描き直す
+document.addEventListener("change",e=>{
+  const box=e.target.closest ? e.target.closest(".locpick input") : null;
+  if(!box) return;
+  const shown=LOC_SHOW.get(PLAYER) || new Set();
+  if(box.checked) shown.add(box.dataset.type); else shown.delete(box.dataset.type);
+  LOC_SHOW.set(PLAYER, shown);
+  drawLoc();
+});
 document.getElementById("viewTabs").addEventListener("click",e=>{
   const t=e.target.closest(".tab"); if(!t) return;
   pushView();
