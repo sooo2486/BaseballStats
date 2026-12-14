@@ -2011,7 +2011,8 @@ function scoreBook(){
       const want=[r.base1===true, r.base2===true, r.base3===true];
       const spots=[2,1,0].filter(i=>want[i]);
       const runners=[bases[2], bases[1], bases[0]].filter(Boolean);
-      while(runners.length>spots.length) runners.shift();
+      const lost=[];
+      while(runners.length>spots.length) lost.push(runners.shift());
       bases=[null,null,null];
       spots.forEach((at, k)=>{
         bases[at]=runners[k] || {name:"", pitcher:r.pitcher, earned:true};
@@ -2031,7 +2032,7 @@ function scoreBook(){
       while(home.length<scored){
         let taken=null;
         for(let i=2;i>=0;i--){ if(bases[i]){ taken=bases[i]; bases[i]=null; break; } }
-        home.push(taken || {name:"", pitcher:r.pitcher, earned:true});
+        home.push(taken || lost.shift() || {name:"", pitcher:r.pitcher, earned:true});
       }
       home.forEach(one=>{
         add(runs, one.name, 1);
