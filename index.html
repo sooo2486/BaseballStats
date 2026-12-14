@@ -1349,7 +1349,9 @@ function rankScore(key, value){
   if(raw<0) return Math.round(belowScale(raw));
   return Math.round(softLow(Math.min(100,raw)));
 }
-const PCT_MID=70, PCT_TOP=97;
+const PCT_MID=65, PCT_HIGH=88, PCT_QUAL=20;
+const PCT_FULL=40;
+let PCT_N=PCT_FULL;
 let PCT_SCALE=null, PCT_SCALE_N=-1;
 function pctScale(){
   const stamp=DATA.v;
@@ -1363,7 +1365,7 @@ function pctScale(){
   try{
     playerNames().forEach(name=>{
       const pa=plateOf(name,"bat");
-      if(pa.length>=QUAL_PA){
+      if(pa.length>=PCT_QUAL){
         const ps=pitchOf(name,"bat"), L=line(pa), S=summarize(ps);
         const RV=batterRunValues(name);
         put("bat_rv", RV.bat); put("run_rv", RV.run); put("field_rv", RV.field);
@@ -1375,7 +1377,7 @@ function pctScale(){
         put("k", L.kRate); put("bb", L.bbRate);
       }
       const pp=plateOf(name,"pit");
-      if(pp.length>=20){
+      if(pp.length>=PCT_QUAL){
         const ps=pitchOf(name,"pit"), L=pitcherLine(pp), S=summarize(ps);
         const RV=pitchRunValues(ps);
         put("pitch_rv", RV.pitching); put("fast_rv", RV.fast);
@@ -1402,9 +1404,9 @@ function pctScale(){
     const fixed=SCALE[key];
     const lowerBetter=fixed ? fixed[0]>fixed[1] : false;
     const mid=quantile(list, 0.5);
-    const best=lowerBetter ? list[0] : list[list.length-1];
-    if(best===mid) return;
-    const span=(best-mid)/((PCT_TOP-PCT_MID)/100);
+    const high=quantile(list, lowerBetter ? 0.15 : 0.85);
+    if(high===mid) return;
+    const span=(high-mid)/((PCT_HIGH-PCT_MID)/100);
     const lo=mid-span*(PCT_MID/100);
     PCT_SCALE[key]=[lo, lo+span];
   });
@@ -1419,6 +1421,7 @@ function score(key,value){
   const [lo,hi]=s;
   const raw=(value-lo)/(hi-lo)*100;
   if(raw<0) return Math.round(belowScale(raw));
+  if(live && raw>PCT_HIGH) return Math.round(PCT_HIGH+11*(1-Math.exp(-(raw-PCT_HIGH)/15)));
   return Math.round(softLow(Math.min(100,raw)));
 }
 function scoreColor(v){
@@ -2469,6 +2472,7 @@ function prevPercentiles(view){
 function prow(name, sub, key, value, fmt){
   if(name==="#") return `<div class="pgroup">${esc(sub)}</div>`;
   let s=score(key,value);
+  if(s!==null && PCT_N<PCT_FULL) s=Math.round(PCT_MID+(s-PCT_MID)*PCT_N/PCT_FULL);
   const tag=key+"|"+name;
   if(PCT_LOG && s!==null) PCT_LOG[tag]=s;
   if(PCT_PREV && s!==null && PCT_PREV[tag]!==undefined) s=Math.round((3*s+PCT_PREV[tag])/4);
@@ -5107,6 +5111,7 @@ function pawaBatter(){
 }
 function batterView(){
   const pa=plateOf(PLAYER,"bat"), ps=pitchOf(PLAYER,"bat");
+  PCT_N=pa.length;
   const L=line(pa), S=summarize(ps);
   const xwoba=S.pa ? (S.xbaSum+S.bb+S.hbp)/S.pa : null;
   const RV=batterRunValues(PLAYER);
@@ -5530,6 +5535,7 @@ function pawaPitcher(){
 }
 function pitcherView(){
   const pa=plateOf(PLAYER,"pit"), ps=pitchOf(PLAYER,"pit");
+  PCT_N=pa.length;
   const L=pitcherLine(pa), S=summarize(ps);
   const xw=S.pa ? (S.xbaSum+S.bb+S.hbp)/S.pa : null;
   const xera=xeraOf(xw);
