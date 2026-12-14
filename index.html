@@ -4192,8 +4192,7 @@ function pitchShapeSvg(shape, cx, cy, r, attrs, flip){
 const LOC_SHOW=new Map();
 function locShown(rows){
   if(!LOC_SHOW.has(PLAYER)){
-    const top=typeUsage(rows)[0];
-    LOC_SHOW.set(PLAYER, new Set(top ? [top.name] : []));
+    LOC_SHOW.set(PLAYER, new Set(typeUsage(rows).map(t=>t.name)));
   }
   return LOC_SHOW.get(PLAYER);
 }
