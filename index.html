@@ -3452,11 +3452,12 @@ function resultView(){
     ${inningTables(rows)}
   </div></section>`;
 }
-let HR_NUMBER=null, HR_NUMBER_N=-1;
+let HR_NUMBER=null, HR_NUMBER_N=-1, HR_CAREER=null;
 function homeRunNumber(row){
   if(!HR_NUMBER || HR_NUMBER_N!==ALL.plate.length){
     HR_NUMBER=new Map();
-    const count={};
+    HR_CAREER=new Map();
+    const count={}, career={};
     const all=ALL.plate.filter(r=>r.result==="HOME_RUN")
       .map((r,i)=>({r, i}))
       .sort((a,b)=>String(a.r.game_id).localeCompare(String(b.r.game_id)) || a.i-b.i);
@@ -3465,6 +3466,8 @@ function homeRunNumber(row){
       const who=one.r.batter+"|"+yearOf(one.r.game_id);
       count[who]=(count[who]||0)+1;
       HR_NUMBER.set(one.r, count[who]);
+      career[one.r.batter]=(career[one.r.batter]||0)+1;
+      HR_CAREER.set(one.r, career[one.r.batter]);
     });
     HR_NUMBER_N=ALL.plate.length;
   }
@@ -3482,9 +3485,10 @@ function homeRunLines(rows){
   if(!hits.length) return "";
   return hits.map(r=>{
     const number=homeRunNumber(r);
+    const total=HR_CAREER.get(r) || 0;
     return `<li>
       <span class="nmlink" data-who="${esc(r.batter||"")}">${face(r.batter,18)}${esc(r.batter||"?")}</span>
-      <b>${number ? number+"号" : ""}${homeRunKind(r.runs)}ホームラン</b>
+      <b>${number ? number+"号" : ""}${homeRunKind(r.runs)}ホームラン</b>${total ? `<small>(通算${total}本)</small>` : ""}
       <span class="when">(${r.inning}回${isBottom(r)?"裏":"表"})</span>
     </li>`;
   }).join("");
@@ -4193,13 +4197,18 @@ function locShown(rows){
   }
   return LOC_SHOW.get(PLAYER);
 }
+function typeColors(rows){
+  const order={};
+  typeUsage(rows).forEach((t,i)=>{ order[t.name]=i; });
+  return name=>TYPE_COLORS[(order[name]||0)%TYPE_COLORS.length];
+}
 function locLegend(rows){
-  const shapes=pitchShapes(rows), shown=locShown(rows);
+  const shapes=pitchShapes(rows), shown=locShown(rows), color=typeColors(rows);
   const flip=PLAYER!==ALL_PLAYERS && throwHandOf(PLAYER)==="L";
   return typeUsage(rows).slice(0,12).map(t=>`<label class="locpick">
       <input type="checkbox" data-type="${esc(t.name)}" ${shown.has(t.name)?"checked":""}>
       <svg viewBox="0 0 16 16" width="15" height="15">${pitchShapeSvg(shapes[t.name], 8, 8, 4.6,
-        'fill="var(--text)" fill-opacity="0.8"', flip)}</svg>${esc(t.name)}<small>${t.n}</small></label>`).join("");
+        'fill="'+color(t.name)+'"', flip)}</svg>${esc(t.name)}<small>${t.n}</small></label>`).join("");
 }
 const BREAK_DEG={up:-90, upRight:-45, right:0, lowRight:45,
   down:90, lowLeft:135, left:180, upLeft:-135};
@@ -5684,6 +5693,7 @@ function drawLoc(){
       L ${cx} ${hp+16} L ${cx-26} ${hp+9} Z"
       fill="none" stroke="var(--line)"/>`;
   const all=pitchOf(PLAYER,"pit");
+  const color=typeColors(all);
   const shapes=pitchShapes(all), shown=locShown(all);
   const flip=PLAYER!==ALL_PLAYERS && throwHandOf(PLAYER)==="L";
   let n=0;
@@ -5692,8 +5702,8 @@ function drawLoc(){
     if(!shown.has(name)) return;
     n++;
     const x=X(Number(r.plate_x)), y=Y(Number(r.plate_y));
-    const tone=pitchTone(r, !!r.result, r.result);
-    g+=`<g>${pitchShapeSvg(shapes[name], x, y, 4.4, 'class="pd '+tone+'" fill-opacity="0.88"', flip)}
+    g+=`<g>${pitchShapeSvg(shapes[name], x, y, 4.4,
+        'fill="'+color(name)+'" stroke="var(--panel)" stroke-width="1" fill-opacity="0.88"', flip)}
         <title>${esc(name)} ${f1(Number(r.velocity))}km/h / ${JA[r.call]||r.call||""}</title></g>`;
   });
   if(!n){
@@ -5743,9 +5753,7 @@ const SPLIT_PIT=[
 const SPLIT_PIT_COUNT=SPLIT_PIT.slice(2);
 function splitBatTotal(name){
   const games=new Set(plateOf(name,"bat").map(r=>String(r.game_id))).size;
-  return [{head:"試合", get:()=>games}].concat(SPLIT_BAT).concat([
-    {head:"wRC+", get:L=>{ const v=wrcPlus(L); return v===null?"—":Math.round(v); }}
-  ]);
+  return [{head:"試合", get:()=>games}].concat(SPLIT_BAT);
 }
 function splitPitTotal(name){
   const win=decisionTotal(name,"win"), lose=decisionTotal(name,"lose");
@@ -5763,14 +5771,15 @@ function splitPitTotal(name){
   ].concat(SPLIT_PIT.slice(2));
 }
 function seasonTable(name, side){
-  if(SEASON!=="all" || !YEARS.length) return "";
+  if(!YEARS.length) return "";
   const cols=()=>side==="bat" ? splitBatTotal(name) : splitPitTotal(name);
   const calc=side==="bat" ? line : pitcherLine;
   const row=label=>{
     const pa=plateOf(name, side);
     if(!pa.length) return "";
     const L=calc(pa);
-    return `<tr${label==="通算" ? ' class="total"' : ""}><td class="sit">${label}</td>`
+    const now=label==="通算" || label===SEASON+"年";
+    return `<tr${now ? ' class="total"' : ""}><td class="sit">${label}</td>`
       + cols().map(c=>`<td>${c.get(L)}</td>`).join("") + "</tr>";
   };
   const years=YEARS.map(y=>inSeason(y, ()=>row(y+"年"))).join("");
@@ -5778,7 +5787,7 @@ function seasonTable(name, side){
     <div class="head">年度別成績</div>
     <div class="scroll"><table class="split">
       <thead><tr><th class="sit">年度</th>${cols().map(c=>`<th>${c.head}</th>`).join("")}</tr></thead>
-      <tbody>${years}${row("通算")}</tbody></table></div>
+      <tbody>${years}${inSeason("all", ()=>row("通算"))}</tbody></table></div>
   </div></section>`;
 }
 function splitTable(groups, cols){
