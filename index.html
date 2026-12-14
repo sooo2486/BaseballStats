@@ -1975,7 +1975,7 @@ function gameLabel(id){
 function reachedBase(result){
   switch(result){
     case "SINGLE": case "WALK": case "HIT_BY_PITCH": case "ERROR":
-    case "FIELDERS_CHOICE": return 1;
+    case "FIELDER_CHOICE": case "FIELDERS_CHOICE": return 1;
     case "DOUBLE": case "GROUND_RULE_DOUBLE": return 2;
     case "TRIPLE": return 3;
     case "HOME_RUN": return 4;
@@ -1988,6 +1988,8 @@ function pushBases(result){
     case "TRIPLE": return 3;
     case "HOME_RUN": return 4;
     case "SACRIFICE_FLY": case "SACRIFICE_BUNT": return 1;
+    case "STRIKE_OUT": case "FLY_OUT": case "GROUND_OUT": case "LINE_OUT": case "POP_OUT":
+    case "DOUBLE_PLAY": case "TRIPLE_PLAY": return 0;
     default: return 1;
   }
 }
@@ -2007,10 +2009,13 @@ function scoreBook(){
       const result=String(r.result||"");
       const game=String(r.game_id);
       const want=[r.base1===true, r.base2===true, r.base3===true];
-      for(let i=0;i<3;i++){
-        if(want[i] && !bases[i]) bases[i]={name:"", pitcher:r.pitcher, earned:true};
-        if(!want[i]) bases[i]=null;
-      }
+      const spots=[2,1,0].filter(i=>want[i]);
+      const runners=[bases[2], bases[1], bases[0]].filter(Boolean);
+      while(runners.length>spots.length) runners.shift();
+      bases=[null,null,null];
+      spots.forEach((at, k)=>{
+        bases[at]=runners[k] || {name:"", pitcher:r.pitcher, earned:true};
+      });
       const scored=Math.max(0, Number(r.runs)||0);
       const push=pushBases(result);
       const reach=reachedBase(result);
